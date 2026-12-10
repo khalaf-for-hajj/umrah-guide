@@ -4,6 +4,8 @@ import { el, $, toast, download, fmtDate } from '../core/dom.js';
 import { flatSlides, emptyChapter, uid, newVersion, CHAPTER_STATUS, chapterMinutesCheck, PACK_FORMAT, SCHEMA_VERSION, EXPLAIN_FOR, bookTitle } from '../core/pack.js';
 import { openBook } from './book-open.js';
 import { marjaCard } from './marjas.js';
+import { syncLive, pullLive } from './live.js';
+import { ghConfig, ghSetup, ghPublish, ghStatusLine } from './github.js';
 import { slideMedia } from '../core/render.js';
 import { applyPrefs, confirmBox, modal } from '../core/ui.js';
 import { A, loadWork, replaceWork, changed, onChange, logChange, putMedia, preloadMediaUrls, getMediaBlob, flush, clearAll } from './state.js';
@@ -75,7 +77,7 @@ function chaptersTab(host) {
         el('input', { type: 'text', value: bookTitle(A.pack.settings), placeholder: 'كتاب الشيخ', onchange: e => {
           const v = e.target.value.trim() || 'كتاب الشيخ', before = bookTitle(A.pack.settings);
           if (v === before) return;
-          A.pack.settings.bookTitle = v; logChange({ where: 'الإعدادات', field: 'عنوان كتاب الشيخ', before, after: v }); changed(); chaptersTab(host); toast('غُيّر عنوان الكتاب');
+          A.pack.settings.bookTitle = v; logChange({ where: 'الإعدادات', field: 'عنوان كتاب الشيخ', before, after: v }); changed(); chaptersTab(host); syncLive();
         } })),
       el('p.small', {}, 'كتاب للطباعة أو الحفظ PDF فيه العرض كاملاً خطوة بخطوة مع شرح الشيخ وملاحظاته، ترسله لشيخ الباص ليقرأه قبل المحاضرة. يُبنى من نسخة العمل الحالية، ويستطيع الشيخ أيضاً فتحه من شاشته بعد الدخول.'),
       el('button.btn', { type: 'button', onclick: () => openBook('all') }, `افتح ${bookTitle(A.pack.settings)} لكل الأبواب`)));
@@ -174,11 +176,14 @@ function publishTab(host) {
     return el('label.fld', {}, el('span', {}, label), inp);
   };
   host.replaceChildren(
-    el('section.card', {}, el('h3', {}, 'تصدير حزمة النشر'),
-      el('p.small', {}, `نسخة العمل الحالية: ${A.pack.version}. يُنتج ملف ZIP فيه content/pack.json ومجلد media، ترفعه إلى مستودع GitHub داخل مجلد site.`),
+    el('section.card', {}, el('h3', {}, 'نشر الدرس'),
+      el('p.small', {}, `نسخة العمل الحالية: ${A.pack.version}. «انشر إلى الموقع الآن» يرفع الدرس والصور والأصوات إلى GitHub مباشرة. أو صدّر ملف ZIP وارفع مجلد content يدوياً.`),
       el('div.seg', {}, ...[['reviewed', 'نشر المدقَّق فقط'], ['all', 'نشر الكل']].map(([v, t]) => el('button', { type: 'button', 'aria-pressed': String(v === mode), onclick: e => { mode = v; e.target.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.target))); upd(); } }, t))),
       summary,
-      el('button.btn.big', { type: 'button', onclick: () => exportZip(mode) }, 'تصدير حزمة النشر (ZIP)')),
+      el('div.row', {},
+        el('button.btn.big.teal', { type: 'button', onclick: () => publishGithub(mode, host) }, '🚀 انشر إلى الموقع الآن'),
+        el('button.btn.ghost', { type: 'button', onclick: () => exportZip(mode) }, 'تصدير حزمة النشر (ZIP)')),
+      ghStatusLine(() => publishTab(host))),
     explainCard(host),
     lockCard(host),
     el('section.card', {}, el('h3', {}, 'نصوص التطبيق'),
@@ -200,7 +205,7 @@ function publishTab(host) {
 // من يرى «شرح الشيخ»: إعداد عام، ويمكن استثناء أي شريحة من المحرر
 function lockCard(host) {
   const s = A.pack.settings, on = Boolean(s.followLock);
-  const set = v => { if (v === on) return; logChange({ where: 'الإعدادات', field: 'تصفح المعتمر أثناء العرض', before: on ? 'ممنوع' : 'مسموح', after: v ? 'ممنوع' : 'مسموح' }); s.followLock = v; changed(); publishTab(host); };
+  const set = v => { if (v === on) return; logChange({ where: 'الإعدادات', field: 'تصفح المعتمر أثناء العرض', before: on ? 'ممنوع' : 'مسموح', after: v ? 'ممنوع' : 'مسموح' }); s.followLock = v; changed(); publishTab(host); syncLive(); };
   return el('section.card', {}, el('h3', {}, 'تصفح المعتمر أثناء العرض'),
     el('p.small', {}, 'عند «ممنوع» يبقى جوال المعتمر على شريحة الشيخ طوال العرض: تختفي أزرار التالي والسابق والرجوع، ولا يستطيع فتح شريحة أخرى حتى ينهي الشيخ العرض. هذا هو الوضع الذي يبدأ به كل عرض، ويستطيع الشيخ تغييره أثناء العرض من شاشته بزر «التصفح مسموح / ممنوع».'),
     el('div.seg', {},
@@ -217,14 +222,14 @@ function explainCard(host) {
     el('p.small', {}, `في الدرس ${withEx} شريحة لها «شرح الشيخ». الشيخ يراه دائماً أثناء العرض وفي «كتاب الشيخ». اختر هل يظهر للمعتمر أيضاً بزر «شرح الشيخ».`),
     el('div.seg', {}, ...Object.entries(EXPLAIN_FOR).map(([v, t]) => el('button', { type: 'button', 'aria-pressed': String((s.explainFor || 'all') === v), onclick: () => {
       logChange({ where: 'الإعدادات', field: 'من يرى شرح الشيخ', before: EXPLAIN_FOR[s.explainFor || 'all'], after: t });
-      s.explainFor = v; changed(); publishTab(host);
+      s.explainFor = v; changed(); publishTab(host); syncLive();
     } }, v === 'all' ? 'للشيخ والمعتمر معاً' : 'للشيخ فقط'))),
     over ? el('p.small', {}, `${over} شريحة لها إعداد خاص من المحرر يختلف عن هذا. `,
       el('button.tool', { type: 'button', onclick: () => { for (const x of slides) delete x.explainFor; logChange({ where: 'الإعدادات', field: 'إلغاء الإعدادات الخاصة لشرح الشيخ', before: String(over), after: '0' }); changed(); publishTab(host); } }, 'اجعل كل الشرائح تتبع الإعداد العام')) : null);
 }
 
-async function exportZip(mode) {
-  if (typeof JSZip === 'undefined') return toast('مكتبة الضغط غير محمّلة');
+/** يبني نسخة النشر: الحزمة وملفات الوسائط (مشتركة بين التصدير والنشر المباشر إلى GitHub) */
+async function buildRelease(mode) {
   await flush();
   const out = structuredClone(A.pack);
   let kept = 0, dropped = 0;
@@ -232,21 +237,54 @@ async function exportZip(mode) {
     sec.slides = sec.slides.filter(s => { const ok = mode === 'all' || s.review?.status === 'reviewed'; ok ? kept++ : dropped++; return ok; });
     for (const s of sec.slides) for (const st of s.steps) st.blocks = st.blocks.filter(b => !b.internal);
   }
-  if (!kept && !(await confirmBox('لا توجد شرائح مدقَّقة؛ ستكون الأبواب فارغة عند المعتمرين. هل تريد المتابعة؟'))) return;
+  if (!kept && !(await confirmBox('لا توجد شرائح مدقَّقة؛ ستكون الأبواب فارغة عند المعتمرين. هل تريد المتابعة؟'))) return null;
   const v = newVersion();
   out.version = v; out.updated = new Date().toISOString(); out.format = PACK_FORMAT; out.schema = SCHEMA_VERSION;
-  A.pack.version = v; changed();
-  const zip = new JSZip();
-  zip.file('content/pack.json', JSON.stringify(out));
+  const files = new Map([['content/pack.json', new Blob([JSON.stringify(out)], { type: 'application/json' })]]);
   const media = new Set();
   for (const ch of out.chapters) for (const x of flatSlides(ch)) slideMedia(x.slide).forEach(p => media.add(p));
   let miss = 0;
-  for (const p of media) { try { zip.file('content/' + p, await getMediaBlob(p)); } catch { miss++; } }
-  zip.file('اقرأني.txt', `حزمة نشر الدليل التفاعلي للمعتمر\nالإصدار: ${v}\nالوضع: ${mode === 'all' ? 'نشر الكل' : 'المدقَّق فقط'} — ${kept} شريحة${dropped ? `، واستُبعدت ${dropped} غير مدقَّقة` : ''}\n\nانسخ مجلد content إلى site/content في المستودع (استبدل الملفات) ثم ارفع التعديل إلى GitHub.\nسيظهر للمعتمرين «حدّث الدرس» عند دخولهم غرفة شيخ يعرض النسخة الجديدة.\n`);
+  for (const p of media) { try { files.set('content/' + p, await getMediaBlob(p)); } catch { miss++; } }
+  return { v, out, files, kept, dropped, miss, mode };
+}
+function markPublished(r, how) {
+  A.pack.version = r.v; changed();
+  logChange({ where: 'النشر', field: how, before: '', after: `${r.v} (${r.kept} شريحة)` });
+}
+
+async function exportZip(mode) {
+  if (typeof JSZip === 'undefined') return toast('مكتبة الضغط غير محمّلة');
+  const r = await buildRelease(mode); if (!r) return;
+  const zip = new JSZip();
+  for (const [p, b] of r.files) zip.file(p, b);
+  zip.file('اقرأني.txt', `حزمة نشر الدليل التفاعلي للمعتمر\nالإصدار: ${r.v}\nالوضع: ${mode === 'all' ? 'نشر الكل' : 'المدقَّق فقط'} — ${r.kept} شريحة${r.dropped ? `، واستُبعدت ${r.dropped} غير مدقَّقة` : ''}\n\nانسخ مجلد content إلى المستودع بجانب index.html (استبدل الملفات) ثم ارفع التعديل إلى GitHub.\nسيظهر للمعتمرين «حدّث الدرس» عند دخولهم غرفة شيخ يعرض النسخة الجديدة.\n`);
   const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
-  download(`حزمة-النشر-${v}.zip`, blob, 'application/zip');
-  logChange({ where: 'النشر', field: 'تصدير حزمة النشر', before: '', after: `${v} (${kept} شريحة)` });
-  toast(`صُدّرت الحزمة ${v}${miss ? ` — تعذّر ${miss} ملفاً` : ''}`);
+  download(`حزمة-النشر-${r.v}.zip`, blob, 'application/zip');
+  markPublished(r, 'تصدير حزمة النشر');
+  toast(`صُدّرت الحزمة ${r.v}${r.miss ? ` — تعذّر ${r.miss} ملفاً` : ''}`);
+}
+
+async function publishGithub(mode, host) {
+  const cfg = ghConfig();
+  if (!cfg.token) return ghSetup(() => publishTab(host));
+  const r = await buildRelease(mode); if (!r) return;
+  const prog = el('p.small', {}, 'جارٍ التحضير…');
+  modal('النشر إلى الموقع', el('div', {}, prog), []);
+  try {
+    const res = await ghPublish(cfg, r.files, `نشر الدرس ${r.v} (${r.kept} شريحة)`, t => { prog.textContent = t; });
+    document.querySelector('dialog.modal:last-of-type')?.remove();
+    markPublished(r, 'النشر المباشر إلى GitHub');
+    await modal('نُشر الدرس ✓', el('div', { style: { display: 'grid', gap: '8px' } },
+      el('p', {}, `رُفعت النسخة ${r.v} (${r.kept} شريحة)${res.uploaded ? `، و${res.uploaded} ملف جديد أو معدّل` : ''}.`),
+      el('p.small', {}, 'يتحدّث الموقع خلال دقيقة إلى دقيقتين. بعدها يظهر للمعتمرين «حدّث الدرس» إذا كان عندهم نسخة أقدم.'),
+      r.miss ? el('p.pending', {}, `تعذّر العثور على ${r.miss} ملف وسائط.`) : null,
+      el('a.small', { href: res.commitUrl, target: '_blank', rel: 'noopener' }, 'عرض التعديل على GitHub')), [{ label: 'حسناً', value: 1 }]);
+    publishTab(host);
+  } catch (e) {
+    document.querySelector('dialog.modal:last-of-type')?.remove();
+    if (e.auth) { toast(e.message); return ghSetup(() => publishTab(host), e.message); }
+    modal('تعذّر النشر', el('p', {}, e.message), [{ label: 'حسناً', value: 1 }]);
+  }
 }
 
 // ---------- الإقلاع ----------
@@ -256,12 +294,13 @@ async function boot() {
   main.replaceChildren(el('div.spinner'));
   try { await loadWork(); await preloadMediaUrls(); await fontsReady; }
   catch (e) { main.replaceChildren(el('div.banner', {}, 'تعذّر تحميل الحزمة: ' + e.message)); return; }
+  await pullLive();
   show('chapters');
   addEventListener('beforeunload', () => { flush(); });
   // تنبيه إذا نُشرت نسخة أحدث من الدرس بعد بدء نسخة العمل في هذا المتصفح
   try {
     const pub = await (await fetch('content/pack.json', { cache: 'no-cache' })).json();
-    if (pub.version && A.base?.version && pub.version !== A.base.version && pub.version > A.base.version) {
+    if (pub.version && A.base?.version && pub.version !== A.base.version && pub.version > A.base.version && pub.version !== A.pack.version) {
       main.prepend(el('div.banner', {}, `على الموقع نسخة أحدث من الدرس (${pub.version}) من نسخة العمل في هذا المتصفح (${A.base.version}).`,
         el('div.row', { style: { marginTop: '8px' } },
           el('button.btn', { type: 'button', onclick: async () => { if (await confirmBox('استبدال نسخة العمل بالنسخة المنشورة؟ صدّر تصحيحاتك أولاً إن كانت لديك تعديلات.', 'نعم، ابدأ من المنشور', 'تراجع')) { await clearAll(); location.reload(); } } }, 'البدء من النسخة المنشورة'))));

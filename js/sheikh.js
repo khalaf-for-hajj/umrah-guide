@@ -11,6 +11,7 @@ import { sheikhTitle, applyPrefs, modal, confirmBox, footer } from './core/ui.js
 import { toLatinDigits } from './core/arabic.js';
 import config from '../config.js';
 import { selfCreateAllowed, createRoomDialog } from './core/room-create.js';
+import { applyCachedLive, refreshLive } from './core/live-settings.js';
 
 const S = {
   pack: null,
@@ -424,9 +425,9 @@ addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if 
 async function boot() {
   applyPrefs();
   registerSW();
-  try { S.pack = await loadPack(); }
+  try { S.pack = await loadPack(); applyCachedLive(S.pack); }
   catch (e) { app.replaceChildren(el('main', {}, el('div.banner', {}, 'تعذّر تحميل الدرس: ' + e.message))); return; }
-  await fontsReady;
+  await Promise.all([fontsReady, refreshLive(S.pack, { timeout: 3000 })]);
   onFontsChanged(() => { if (ui.stage?.isConnected) draw(); });
   if (!relayConfigured() || !S.cred) return viewLogin();
   try {

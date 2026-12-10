@@ -3,6 +3,7 @@ import { el, toast } from '../core/dom.js';
 import { uid, flatSlides } from '../core/pack.js';
 import { confirmBox } from '../core/ui.js';
 import { A, changed, logChange } from './state.js';
+import { syncLive } from './live.js';
 
 /** يضيف مرجعاً باسم يكتبه المشرف، ويعيده (أو null) */
 export function addMarja(name = prompt('اسم المرجع (مثل: الخامنئي)')) {
@@ -35,7 +36,7 @@ export function marjaCard(refresh) {
   s.marjaMode = s.marjaMode || 'ask';
   const modeSel = el('select', { 'aria-label': 'طريقة تحديد مرجع المعتمر', onchange: e => {
     const before = s.marjaMode; s.marjaMode = e.target.value;
-    logChange({ where: 'الإعدادات', field: 'طريقة تحديد المرجع', before, after: s.marjaMode }); changed(); refresh();
+    logChange({ where: 'الإعدادات', field: 'طريقة تحديد المرجع', before, after: s.marjaMode }); changed(); refresh(); syncLive();
   } }, [...MODES, ...s.marjas.map(m => [m.id, `لا يُسأل المعتمر، ويرى أقوال السيد ${m.name} فقط`])].map(([v, t]) => el('option', { value: v, selected: s.marjaMode === v ? true : null }, t)));
   const newName = el('input', { type: 'text', placeholder: 'اسم المرجع الجديد', 'aria-label': 'اسم المرجع الجديد', onkeydown: e => { if (e.key === 'Enter') add(); } });
   const add = () => { if (addMarja(newName.value)) refresh(); };
@@ -52,8 +53,10 @@ export function marjaCard(refresh) {
         if (b.marjaCaptions) delete b.marjaCaptions[m.id];
       }
       s.marjas = s.marjas.filter(x => x !== m);
-      if (s.marjaMode === m.id) s.marjaMode = 'ask';
+      const resetMode = s.marjaMode === m.id;
+      if (resetMode) s.marjaMode = 'ask';
       logChange({ where: 'الإعدادات', field: 'حذف مرجع', before: m.name, after: '' }); changed(); refresh();
+      if (resetMode) syncLive();
     } }, '🗑'));
   return el('section.card', {}, el('h3', {}, 'المراجع'),
     el('label.fld', {}, el('span', {}, 'مرجع المعتمر'), modeSel),

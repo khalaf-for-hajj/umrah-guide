@@ -3,6 +3,7 @@
 // المصدر: نسخة العمل في المحرر (إن فُتح منه) أو الدرس المنشور.
 import './core/blocks-builtin.js';
 import { el, $, paras } from './core/dom.js';
+import { applyCachedLive, refreshLive } from './core/live-settings.js';
 import { loadPack, flatSlides, stepCount, explainFor, AUDIENCE, bookTitle } from './core/pack.js';
 import { renderSlide } from './core/render.js';
 import { fontsReady } from './core/stage.js';
@@ -126,7 +127,7 @@ function draw() {
 async function boot() {
   try {
     if (fromAdmin) { pack = fromAdmin.pack; resolveMedia = fromAdmin.resolveMedia; }
-    else { pack = await loadPack(); resolveMedia = s => 'content/' + s; }
+    else { pack = await loadPack(); applyCachedLive(pack); await refreshLive(pack, { timeout: 3000 }); resolveMedia = s => 'content/' + s; }
   } catch (e) { app.replaceChildren(el('main', {}, el('div.banner', {}, 'تعذّر تحميل الدرس: ' + e.message))); return; }
   await fontsReady;
   draw();

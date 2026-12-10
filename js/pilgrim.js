@@ -11,6 +11,7 @@ import { rpc, startPolling, relayConfigured } from './core/relay.js';
 import { registerSW, downloadLesson, isLessonCached } from './core/offline.js';
 import { enableDeterrents } from './core/deter.js';
 import { selfCreateAllowed, createRoomDialog } from './core/room-create.js';
+import { applyCachedLive, refreshLive } from './core/live-settings.js';
 import { sheikhTitle, applyPrefs, modal, footer, showTerms, askMarja, marjaChooser, seg, confirmBox } from './core/ui.js';
 
 const S = {
@@ -417,7 +418,7 @@ function onRoomState(res) {
     if (ui.player) playerBar();
     return;
   }
-  if (!wasLive) { S.detached = false; toast('بدأ الشيخ العرض', 3000); }
+  if (!wasLive) { S.detached = false; toast('بدأ الشيخ العرض', 3000); liveSync(); }
   const wasLocked = stateLocked(S.roomState);
   if ('state' in res) S.roomState = res.state && Object.keys(res.state).length ? res.state : null;
   // منع الشيخ التصفح: يعود كل المعتمرين إلى شريحته
@@ -590,6 +591,7 @@ async function updateLesson() {
   toast('جارٍ تحديث الدرس…');
   try {
     const fresh = await loadPack('content/pack.json', { cache: 'reload' });
+    applyCachedLive(fresh);
     if (store.get('downloaded')) await downloadLesson(fresh, () => {});
     location.reload();
   } catch (e) { toast('تعذّر التحديث: ' + e.message); }
@@ -601,7 +603,7 @@ async function boot() {
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyPrefs);
   enableDeterrents();
   registerSW();
-  try { S.pack = await loadPack(); }
+  try { S.pack = await loadPack(); applyCachedLive(S.pack); }
   catch (e) {
     app.replaceChildren(el('main', {}, el('img.hero-logo', { src: 'assets/img/logo-full.png', alt: 'حملة الخلف' }),
       el('div.banner', {}, 'تعذّر تحميل الدرس. تحقق من الاتصال ثم أعد المحاولة.', el('button.btn.block', { type: 'button', onclick: () => location.reload() }, 'أعد المحاولة'))));
@@ -617,5 +619,13 @@ async function boot() {
   if (askingMarja(S.pack.settings) && !store.get('marja')) await askMarja(S.pack.settings);
   route();
   resumeRoom();
+  // الإعدادات الفورية من قاعدة البيانات (عند الفتح، وعند العودة للتطبيق، وعند بدء العرض)
+  liveSync();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) liveSync(); });
+}
+async function liveSync() {
+  if (!(await refreshLive(S.pack))) return;
+  if (ui.player) { if (ui.player.dataset) ui.player.dataset.sig = ''; drawSlide(); }
+  else if (!S.trainer) route();
 }
 boot();
