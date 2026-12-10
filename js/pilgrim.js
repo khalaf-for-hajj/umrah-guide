@@ -317,7 +317,7 @@ function playerBar() {
   ui.player.dataset.sig = sig;
   // الشريط العلوي: رجوع، العنوان والموضع، حالة المتابعة
   ui.pbar.replaceChildren(
-    locked() ? el('span.pl-x', { 'aria-hidden': 'true' }) : el('button.pl-x', { type: 'button', onclick: () => go(inRoom() ? '#/' : '#/ch/' + ch.id), 'aria-label': 'رجوع', title: 'رجوع' }, '✕'),
+    locked() ? el('button.pl-x', { type: 'button', 'aria-label': 'مغادرة الغرفة', title: 'مغادرة الغرفة', onclick: async () => { if (await confirmBox('مغادرة غرفة الشيخ؟ ستتوقف متابعة الشرح على جوالك، ويمكنك الرجوع إليها برقم الغرفة.', 'نعم، غادر الغرفة', 'تراجع')) leaveRoom(); } }, '✕') : el('button.pl-x', { type: 'button', onclick: () => go(inRoom() ? '#/' : '#/ch/' + ch.id), 'aria-label': 'رجوع', title: 'رجوع' }, '✕'),
     el('div.ttl', { 'aria-live': 'polite' }, el('b', {}, cur.slide.title || cur.section.title),
       el('span', {}, `شريحة ${S.pos.no} من ${list.length}` + (total ? ` · خطوة ${S.pos.step} من ${total}` : '') + (S.page ? ` · صفحة ${S.page.page}/${S.page.pages}` : ''))),
     following() ? el('div.follow-strip', { title: 'تتابع الشيخ' }, el('span.dot'), el('span', {}, 'مع الشيخ')) : null,
