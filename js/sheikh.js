@@ -90,7 +90,7 @@ function viewLogin(msg) {
     try {
       const r = await rpc('um_sheikh_login', { p_code: c, p_pin: p });
       S.cred = { code: c, pin: p }; store.set('sh.cred', S.cred);
-      S.room = r; viewHome();
+      S.room = r; store.set('sh.room', r); viewHome();
     } catch (e) { viewLogin(e.message); }
   };
   pin.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
@@ -140,14 +140,14 @@ function viewHome(msg) {
       el('button.btn.huge.block', { type: 'button', onclick: startSession }, r.live ? 'متابعة العرض' : 'ابدأ العرض'),
       r.live ? el('button.btn.danger.block', { type: 'button', onclick: endSession }, 'إنهاء العرض') : null,
       el('a.btn.ghost.block', { href: 'book.html', target: '_blank', rel: 'noopener' }, `📖 ${bookTitle(S.pack.settings)} (للقراءة والطباعة)`),
-      el('button.btn.ghost.block', { type: 'button', onclick: () => { store.del('sh.cred'); S.cred = null; S.room = null; viewLogin(); } }, 'تسجيل الخروج من هذا الجهاز')),
+      el('button.btn.ghost.block', { type: 'button', onclick: () => { store.del('sh.cred'); store.del('sh.room'); store.del('sh.presenting'); S.cred = null; S.room = null; viewLogin(); } }, 'تسجيل الخروج من هذا الجهاز')),
     footer(S.pack.settings)));
 }
 
 async function startSession() {
   try {
     const r = await rpc('um_start', auth());
-    S.room = r; S.manual = false;
+    S.room = r; S.manual = false; store.set('sh.room', r);
     T.start(r.session);
     if (S.pos && findChapter(S.pack, S.pos.ch) && store.get('sh.posSession') === r.session) { presenter(); publishSoon(true); }
     else { store.set('sh.posSession', r.session); chooseChapter(); }
@@ -161,7 +161,7 @@ async function endSession() {
   if (!(await confirmBox('إنهاء العرض؟ ستتوقف متابعة المعتمرين ويعودون للتصفح الحر، ويُحفظ وقت الشرح.', 'نعم، أنهِ العرض', 'تراجع'))) return;
   T.tick();
   try { await rpc('um_end', { ...auth(), p_stats: T.data ? T.rounded() : null }); } catch (e) { toast(e.message); }
-  T.stop(); store.del('sh.stats'); store.del('sh.posSession');
+  T.stop(); store.del('sh.stats'); store.del('sh.posSession'); store.del('sh.presenting'); store.del('sh.lock');
   S.room = { ...S.room, live: false };
   viewHome('انتهى العرض، وحُفظ وقت الشرح.');
 }
@@ -194,7 +194,11 @@ function presenter() {
   ui.stat = el('span.stat');
   ui.bcast = el('button.btn', { type: 'button', onclick: toggleBroadcast });
   ui.hide = el('button.btn.ghost', { type: 'button', onclick: toggleHidden });
-  if (S.lock == null) S.lock = Boolean(S.pack.settings?.followLock);
+  if (S.lock == null) {
+    const saved = store.get('sh.lock');
+    S.lock = saved && saved.session === S.room?.session ? Boolean(saved.v) : Boolean(S.pack.settings?.followLock);
+    S.lockSeen = Boolean(S.pack.settings?.followLock);
+  }
   ui.lock = el('button.btn.ghost', { type: 'button', onclick: toggleLock, title: 'منع المعتمرين من تصفح الشرائح وحدهم أثناء العرض أو السماح لهم' });
   ui.pos = el('div.sh-pos', { 'aria-live': 'polite' });
   ui.stage = el('div.sh-stage');
@@ -206,7 +210,7 @@ function presenter() {
   ui.timer = el('div.timer');
   ui.banner = el('div');
   const ch = findChapter(S.pack, S.pos.ch);
-  const exit = () => { T.stop(); S.room ? viewHome() : viewLogin(); };
+  const exit = () => { T.stop(); store.del('sh.presenting'); S.room ? viewHome() : viewLogin(); };
   app.replaceChildren(
     el('div.sh-top', {},
       el('img.mark', { src: 'assets/img/logo-mark.jpg', alt: '', style: { width: '40px', height: '40px', borderRadius: '8px', background: '#fff' } }),
@@ -279,6 +283,7 @@ function draw(animateFrom = null) {
   const total = stepCount(cur.slide);
   S.pos.step = Math.min(Math.max(0, S.pos.step), total);
   store.set('sh.pos', S.pos);
+  if (S.room?.live && !S.manual) store.set('sh.presenting', { at: Date.now(), code: S.room.code });
   sizeStage();
   drawStage(ui.stage, cur.slide, ctx(), { step: S.pos.step, animateFrom, fallbackTitle: cur.section.title, onRelayout: () => draw() });
   if (S.hidden) ui.stage.prepend(el('div.slide-hidden-note', {}, 'الشاشة مخفية عند المعتمرين'));
@@ -341,7 +346,8 @@ function toggleBroadcast() {
 }
 
 function toggleHidden() { S.hidden = !S.hidden; draw(); publishSoon(true); }
-function toggleLock() { S.lock = !S.lock; status(); publishSoon(true); toast(S.lock ? 'مُنع المعتمرون من التصفح: يبقون على شريحتك' : 'سُمح للمعتمرين بالتصفح أثناء العرض'); }
+function saveLock() { store.set('sh.lock', { v: S.lock, session: S.room?.session }); }
+function toggleLock() { S.lock = !S.lock; saveLock(); status(); publishSoon(true); toast(S.lock ? 'مُنع المعتمرون من التصفح: يبقون على شريحتك' : 'سُمح للمعتمرين بالتصفح أثناء العرض'); }
 
 function status() {
   if (!ui.stat) return;
@@ -422,6 +428,26 @@ let rz;
 addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (ui.stage?.isConnected) draw(); }, 150); });
 
 // ---------- الإقلاع ----------
+// الدخول التلقائي إلى الغرفة عند فتح الصفحة (أو عودتها بعد الخروج إلى واتساب مثلاً):
+// يعيد المحاولة عند ضعف الشبكة، ولا يُخرج الشيخ إلا إذا تغيّر الرقم السري أو حُذفت الغرفة،
+// ويستأنف العرض من الشريحة التي كان عليها.
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const recentlyPresenting = () => { const p = store.get('sh.presenting'); return p && p.code === S.cred?.code && Date.now() - p.at < 4 * 3600e3; };
+async function loginWithRetry() {
+  for (let i = 0; ; i++) {
+    try { return await rpc('um_sheikh_login', auth(), { timeout: 8000 }); }
+    catch (e) {
+      if (!e.network || i >= 2) throw e;
+      app.replaceChildren(el('main.center', {}, el('div.spinner'), el('p', {}, 'جارٍ إعادة الاتصال بغرفتك…')));
+      await sleep(1500 * (i + 1));
+    }
+  }
+}
+async function resumeIntoPresenter() {
+  if (!S.room.live) { const r = await rpc('um_start', auth()); S.room = r; store.set('sh.room', r); store.set('sh.posSession', r.session); }
+  T.start(S.room.session); presenter(); publishSoon(true);
+}
+
 async function boot() {
   applyPrefs();
   registerSW();
@@ -430,13 +456,40 @@ async function boot() {
   await Promise.all([fontsReady, refreshLive(S.pack, { timeout: 3000 })]);
   onFontsChanged(() => { if (ui.stage?.isConnected) draw(); });
   if (!relayConfigured() || !S.cred) return viewLogin();
+  const canResume = () => S.pos && findChapter(S.pack, S.pos.ch);
   try {
-    S.room = await rpc('um_sheikh_login', auth());
-    if (S.room.live && S.pos && findChapter(S.pack, S.pos.ch)) { T.start(S.room.session); presenter(); publishSoon(true); return; }
+    S.room = await loginWithRetry();
+    store.set('sh.room', S.room);
+    if (canResume() && (S.room.live || recentlyPresenting())) return await resumeIntoPresenter();
     viewHome();
   } catch (e) {
-    if (e.network) { viewLogin('لا يوجد اتصال الآن. يمكنك العرض بالوضع اليدوي.'); return; }
-    store.del('sh.cred'); S.cred = null; viewLogin(e.message);
+    if (e.code === 'UM_BAD_PIN') { store.del('sh.cred'); store.del('sh.room'); S.cred = null; viewLogin('تغيّر الرقم السري أو أُلغيت الغرفة. ادخل من جديد.'); return; }
+    // ضعف الشبكة أو خطأ مؤقت: يبقى في غرفته ولا يُطلب منه الدخول من جديد
+    const cached = store.get('sh.room');
+    if (cached && cached.code === S.cred.code) {
+      S.room = { ...cached, live: true };
+      if (canResume() && recentlyPresenting()) { T.start(cached.session); presenter(); publishSoon(true); toast('الاتصال ضعيف — يُعاد الإرسال للمعتمرين تلقائياً', 4000); return; }
+      S.room = cached;
+      viewHome('تعذّر الاتصال الآن. ما زلت مسجلاً في غرفتك؛ اضغط «متابعة العرض» عند عودة الاتصال.');
+      return;
+    }
+    viewLogin(e.network ? 'لا يوجد اتصال الآن. حاول بعد قليل، أو اعرض بالوضع اليدوي.' : e.message);
   }
 }
+
+// عند العودة إلى الصفحة أثناء العرض: يُعاد إرسال الموضع، ويُقرأ إعداد المشرف لمنع التصفح
+async function adminLockCheck() {
+  if (!ui.stage?.isConnected || S.manual || !S.room?.live) return;
+  await refreshLive(S.pack, { timeout: 5000 });
+  const v = Boolean(S.pack.settings?.followLock);
+  if (S.lockSeen !== v) {
+    S.lockSeen = v;
+    if (S.lock !== v) { S.lock = v; saveLock(); status(); publishSoon(true); toast(v ? 'المشرف منع المعتمرين من التصفح' : 'المشرف سمح للمعتمرين بالتصفح', 4000); }
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !ui.stage?.isConnected) return;
+  S.lastSent = null; publishSoon(true); adminLockCheck();
+});
+setInterval(() => { if (!document.hidden) adminLockCheck(); }, 30000);
 boot();

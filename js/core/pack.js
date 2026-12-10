@@ -28,7 +28,7 @@ export const DEFAULT_SETTINGS = {
   // عنوان كتاب الشيخ (غلافه وأزراره)
   bookTitle: 'كتاب الشيخ',
   // منع المعتمر من التصفح أثناء عرض الشيخ (الحالة الابتدائية؛ ويغيّرها الشيخ من شاشته)
-  followLock: false,
+  followLock: true,
   explainFor: 'all', // من يرى «شرح الشيخ»: all = الشيخ والمعتمر، sheikh = الشيخ فقط (ويمكن تغييره لكل شريحة)
   marjas: [
     { id: 'khoei', name: 'الخوئي', aliases: ['الخوئي', 'خوئي', 'الخوئى'] },
@@ -85,6 +85,8 @@ export function migrate(pack) {
   pack.schema ??= 1;
   if (pack.schema > SCHEMA_VERSION) console.warn('الحزمة أحدث من التطبيق؛ قد لا تظهر بعض الكتل');
   pack.settings = { ...structuredClone(DEFAULT_SETTINGS), ...(pack.settings || {}) };
+  // منع التصفح أثناء العرض صار هو الافتراضي (مرة واحدة لكل حزمة قديمة؛ بعدها يُحترم اختيار المشرف)
+  if (!pack.settings.lockDefault2) { pack.settings.followLock = true; pack.settings.lockDefault2 = true; }
   pack.chapters ??= [];
   for (const ch of pack.chapters) {
     ch.status ??= 'hidden';
