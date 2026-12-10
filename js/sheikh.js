@@ -19,6 +19,7 @@ const S = {
   pos: store.get('sh.pos'),           // { ch, no, step }
   broadcast: store.get('sh.broadcast', true),
   hidden: false,
+  lock: null,                         // منع المعتمرين من التصفح أثناء العرض
   manual: false,                      // عرض بلا مرحّل
   pubState: 'idle', pubTimer: null, pubRetry: 0, lastSent: null,
 };
@@ -192,6 +193,8 @@ function presenter() {
   ui.stat = el('span.stat');
   ui.bcast = el('button.btn', { type: 'button', onclick: toggleBroadcast });
   ui.hide = el('button.btn.ghost', { type: 'button', onclick: toggleHidden });
+  if (S.lock == null) S.lock = Boolean(S.pack.settings?.followLock);
+  ui.lock = el('button.btn.ghost', { type: 'button', onclick: toggleLock, title: 'منع المعتمرين من تصفح الشرائح وحدهم أثناء العرض أو السماح لهم' });
   ui.pos = el('div.sh-pos', { 'aria-live': 'polite' });
   ui.stage = el('div.sh-stage');
   ui.prev = el('button.btn.ghost', { type: 'button', onclick: () => move(-1) }, '▶ السابق');
@@ -207,7 +210,7 @@ function presenter() {
     el('div.sh-top', {},
       el('img.mark', { src: 'assets/img/logo-mark.jpg', alt: '', style: { width: '40px', height: '40px', borderRadius: '8px', background: '#fff' } }),
       ui.code, ui.stat, el('span.grow'),
-      live ? ui.bcast : null, live ? el('span.wide-only', {}, ui.hide) : null,
+      live ? ui.bcast : null, live ? el('span.wide-only', {}, ui.hide) : null, live ? el('span.wide-only', {}, ui.lock) : null,
       el('button.btn.ghost.wide-only', { type: 'button', onclick: chooseChapter }, 'الأبواب'),
       live ? el('button.btn.danger.wide-only', { type: 'button', onclick: endSession }, 'إنهاء العرض')
         : el('button.btn.ghost.wide-only', { type: 'button', onclick: exit }, 'خروج'),
@@ -234,6 +237,7 @@ function phoneMenu(live, exit) {
     item('📝 شرح الشيخ والملاحظات', showNotes, 'teal'),
     item('الأبواب', chooseChapter),
     live ? item(S.hidden ? 'إظهار الشاشة للمعتمرين' : 'إخفاء الشاشة مؤقتاً', toggleHidden) : null,
+    live ? item(S.lock ? '🔓 اسمح للمعتمرين بالتصفح' : '⛔ امنع المعتمرين من التصفح', toggleLock) : null,
     live ? item('رقم الغرفة بخط كبير', showCode) : null,
     item('الوقت والقفز إلى قسم', () => ui.side.scrollIntoView({ behavior: 'smooth' })),
     live ? item('إنهاء العرض', endSession, 'danger') : item('خروج', exit, 'danger')), [{ label: 'إغلاق', value: 0, cls: 'ghost' }]);
@@ -336,12 +340,14 @@ function toggleBroadcast() {
 }
 
 function toggleHidden() { S.hidden = !S.hidden; draw(); publishSoon(true); }
+function toggleLock() { S.lock = !S.lock; status(); publishSoon(true); toast(S.lock ? 'مُنع المعتمرون من التصفح: يبقون على شريحتك' : 'سُمح للمعتمرين بالتصفح أثناء العرض'); }
 
 function status() {
   if (!ui.stat) return;
   ui.bcast.textContent = S.broadcast ? '📡 بث' : '🔒 تصفح خاص';
   ui.bcast.className = 'btn' + (S.broadcast ? ' teal' : ' blue');
   ui.hide.textContent = S.hidden ? 'إظهار الشاشة' : 'إخفاء الشاشة مؤقتاً';
+  if (ui.lock) { ui.lock.textContent = S.lock ? '⛔ التصفح ممنوع' : '👆 التصفح مسموح'; ui.lock.className = 'btn' + (S.lock ? ' danger' : ' ghost'); }
   let cls = 'stat', txt;
   if (S.manual || !S.room?.live) { cls += ' bad'; txt = 'الوضع اليدوي'; }
   else if (!S.broadcast) { cls += ' priv'; txt = 'المعتمرون ثابتون'; }
@@ -371,7 +377,7 @@ function timerView() {
 function currentState() {
   const list = flatSlides(findChapter(S.pack, S.pos.ch));
   const cur = list[S.pos.no - 1];
-  return { pv: S.pack.version, ch: S.pos.ch, s: cur.slide.id, n: S.pos.no, k: S.pos.step, m: S.hidden ? 'hide' : 'show' };
+  return { pv: S.pack.version, ch: S.pos.ch, s: cur.slide.id, n: S.pos.no, k: S.pos.step, m: S.hidden ? (S.lock ? 'hidelock' : 'hide') : (S.lock ? 'lock' : 'show') };
 }
 
 function publishSoon(now = false) {

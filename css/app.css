@@ -310,6 +310,7 @@ footer.foot button { background: none; border: 0; color: var(--blue); text-decor
 .pl-nav { flex: none; background: var(--card); border-top: 3px solid var(--gold); padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); display: grid; gap: 8px; }
 .pl-extra { display: flex; gap: 8px; }
 .pl-extra .btn { flex: 1; min-height: 46px; font-size: 16px; padding: .2em .6em; }
+.pl-locked { min-height: 56px; display: grid; place-items: center; text-align: center; border-radius: 14px; background: var(--teal-soft); color: var(--teal); font-weight: 700; padding: 8px 12px; }
 .pl-main { display: grid; grid-template-columns: 1fr 1.5fr; gap: 8px; }
 .pl-main .btn { min-height: 56px; font-size: 18px; padding: .2em .5em; white-space: nowrap; }
 

@@ -2,7 +2,7 @@
 import './core/blocks-builtin.js';
 import { el, $, toast, fmtDate, paras } from './core/dom.js';
 import { store } from './core/store.js';
-import { loadPack, flatSlides, findChapter, publishedChapters, stepCount, AUDIENCE, explainFor, pilgrimMarja, askingMarja } from './core/pack.js';
+import { loadPack, flatSlides, findChapter, publishedChapters, stepCount, AUDIENCE, explainFor, pilgrimMarja, askingMarja, stateHidden, stateLocked } from './core/pack.js';
 import { renderSlide, blockSearchText } from './core/render.js';
 import { drawStage, playerShell, fontsReady, onFontsChanged } from './core/stage.js';
 import { mountTrainer, hasAyahs } from './recite.js';
@@ -36,6 +36,9 @@ const audience = () => store.get('audience', 'all');
 const viewMode = () => store.get('viewMode') === 'list' ? 'list' : 'screen'; // screen (شاشة كاملة) | list
 const inRoom = () => Boolean(S.room);
 const following = () => inRoom() && S.live && !S.detached && S.roomState?.ch;
+// الشيخ منع التصفح أثناء العرض (لا يُطبَّق إذا تعطّلت المتابعة التلقائية)
+const locked = () => following() && stateLocked(S.roomState) && !relayDown();
+function lockedBounce() { toast('الشيخ أوقف التصفح أثناء الشرح — تابع معه', 2500); applyRoomState(true); }
 const relayDown = () => inRoom() && (!relayConfigured() || S.relayFails >= 2);
 
 // ---------- الهيكل ----------
@@ -87,6 +90,7 @@ function manualGo(compact = false) {
     const ch = S.pos?.ch || S.roomState?.ch || publishedChapters(S.pack)[0]?.id;
     const list = flatSlides(findChapter(S.pack, ch));
     if (!n || n < 1 || n > list.length) return toast('رقم الشريحة غير موجود في هذا الباب');
+    if (locked()) return lockedBounce();
     S.detached = true;
     openSlide(ch, n, stepCount(list[n - 1].slide));
   };
@@ -100,6 +104,7 @@ function route() {
   const h = location.hash.replace(/^#\/?/, '');
   const [view, a, b] = h.split('/');
   if (S.trainer && view !== 'recite') { S.trainer.destroy(); S.trainer = null; ui.page.hidden = false; }
+  if (locked() && view !== 'v') return lockedBounce();
   if (view === 'v') return viewSlide(a, Number(b) || 1);
   if (view === 'recite') return viewRecite(a);
   // الخروج من العرض إلى الرئيسية أو قائمة الشرائح أو البحث أثناء المتابعة = تصفح وحده حتى يضغط «تابِع الشيخ»
@@ -223,6 +228,7 @@ function slideLabel(s) {
 // ---------- عرض الشريحة ----------
 // byUser: تنقّل من المعتمر نفسه (قائمة الشرائح، البحث، التالي/السابق) = يتصفح وحده ولا يسحبه الشيخ
 function openSlide(chId, no, step, byUser = true) {
+  if (byUser && locked()) return lockedBounce();
   if (byUser && following()) S.detached = true;
   S.pos = { ch: chId, no, step };
   const h = `#/v/${chId}/${no}`;
@@ -231,6 +237,7 @@ function openSlide(chId, no, step, byUser = true) {
 
 function viewSlide(chId, no) {
   if (S._internalNav) S._internalNav = false;
+  else if (locked()) return lockedBounce();
   else if (following()) S.detached = true; // تنقّل يدوي (رابط/رجوع) داخل الغرفة
   if (!S.pos || S.pos.ch !== chId || S.pos.no !== no) S.pos = { ch: chId, no, step: 0 };
   drawSlide();
@@ -304,12 +311,12 @@ function playerBar() {
   const atStart = S.pos.no === 1 && S.pos.step === 0, atEnd = S.pos.no === list.length && S.pos.step >= total;
   const back = inRoom() && S.live && !following() && S.roomState?.ch;
   // لا يُعاد بناء الأزرار إلا إذا تغيّر ما فيها: إعادة بنائها مع كل حركة للشيخ قد تُضيّع لمسة المعتمر على الزر
-  const sig = JSON.stringify([ch.id, cur.slide.id, S.pos.no, S.pos.step, S.page?.page, S.page?.pages, Boolean(following()), Boolean(back), explainOK(cur.slide), versionMismatch(), relayDown(), list.length]);
+  const sig = JSON.stringify([ch.id, cur.slide.id, S.pos.no, S.pos.step, S.page?.page, S.page?.pages, Boolean(following()), Boolean(locked()), Boolean(back), explainOK(cur.slide), versionMismatch(), relayDown(), list.length]);
   if (ui.player.dataset.sig === sig) return;
   ui.player.dataset.sig = sig;
   // الشريط العلوي: رجوع، العنوان والموضع، حالة المتابعة
   ui.pbar.replaceChildren(
-    el('button.pl-x', { type: 'button', onclick: () => go(inRoom() ? '#/' : '#/ch/' + ch.id), 'aria-label': 'رجوع', title: 'رجوع' }, '✕'),
+    locked() ? el('span.pl-x', { 'aria-hidden': 'true' }) : el('button.pl-x', { type: 'button', onclick: () => go(inRoom() ? '#/' : '#/ch/' + ch.id), 'aria-label': 'رجوع', title: 'رجوع' }, '✕'),
     el('div.ttl', { 'aria-live': 'polite' }, el('b', {}, cur.slide.title || cur.section.title),
       el('span', {}, `شريحة ${S.pos.no} من ${list.length}` + (total ? ` · خطوة ${S.pos.step} من ${total}` : '') + (S.page ? ` · صفحة ${S.page.page}/${S.page.pages}` : ''))),
     following() ? el('div.follow-strip', { title: 'تتابع الشيخ' }, el('span.dot'), el('span', {}, 'مع الشيخ')) : null,
@@ -321,6 +328,7 @@ function playerBar() {
   ].filter(Boolean);
   ui.pnav.replaceChildren(
     extra.length ? el('div.pl-extra', {}, ...extra) : '',
+    locked() ? el('div.pl-locked', { role: 'status' }, '👂 الشيخ يتحكم بالعرض الآن، تابع معه') :
     el('div.pl-main', {},
       el('button.btn.ghost', { type: 'button', onclick: () => step(-1), disabled: atStart ? true : null, 'aria-label': 'السابق' }, '▶ السابق'),
       el('button.btn', { type: 'button', onclick: () => step(1), disabled: atEnd ? true : null, 'aria-label': 'التالي' }, 'التالي ◀')));
@@ -337,6 +345,7 @@ function showExplain(cur) {
 }
 
 function step(dir) {
+  if (locked()) return lockedBounce();
   if (following()) S.detached = true;
   const { ch, list, cur } = current();
   const total = stepCount(cur.slide);
@@ -409,7 +418,11 @@ function onRoomState(res) {
     return;
   }
   if (!wasLive) { S.detached = false; toast('بدأ الشيخ العرض', 3000); }
+  const wasLocked = stateLocked(S.roomState);
   if ('state' in res) S.roomState = res.state && Object.keys(res.state).length ? res.state : null;
+  // منع الشيخ التصفح: يعود كل المعتمرين إلى شريحته
+  if (!wasLocked && stateLocked(S.roomState) && S.detached) { S.detached = false; toast('الشيخ أوقف التصفح — عدت إلى شريحته', 3000); }
+  if (wasLocked && !stateLocked(S.roomState)) toast('سمح الشيخ بالتصفح', 2500);
   applyRoomState();
 }
 
@@ -422,7 +435,7 @@ function onRelayHealth(ok) {
 function applyRoomState(force = false) {
   banners();
   const st = S.roomState;
-  hiddenCover(following() && st?.m === 'hide');
+  hiddenCover(following() && stateHidden(st));
   if (!following() && !force) return;
   if (!st?.ch) return;
   const ch = findChapter(S.pack, st.ch);
@@ -447,11 +460,13 @@ function backToSheikh() {
 
 function hiddenCover(on) {
   let c = $('#cover');
+  const lk = String(stateLocked(S.roomState));
+  if (on && c && c.dataset.lock !== lk) { c.remove(); c = null; }
   if (on && !c) {
-    c = el('div.cover', { id: 'cover', role: 'dialog', 'aria-label': 'العرض مخفي' },
+    c = el('div.cover', { id: 'cover', role: 'dialog', 'aria-label': 'العرض مخفي', dataset: { lock: lk } },
       el('div', {}, el('img', { src: 'assets/img/logo-full.png', alt: '' }),
         el('p.msg', {}, 'أخفى الشيخ العرض مؤقتاً'), el('p.muted', {}, 'استمع إلى الشيخ، وسيعود العرض تلقائياً.'),
-        el('button.btn.ghost', { type: 'button', style: { marginTop: '14px' }, onclick: () => { S.detached = true; hiddenCover(false); drawSlide(); } }, 'تصفح وحدي')));
+        stateLocked(S.roomState) ? null : el('button.btn.ghost', { type: 'button', style: { marginTop: '14px' }, onclick: () => { S.detached = true; hiddenCover(false); drawSlide(); } }, 'تصفح وحدي')));
     document.body.append(c);
   } else if (!on && c) c.remove();
 }

@@ -180,6 +180,7 @@ function publishTab(host) {
       summary,
       el('button.btn.big', { type: 'button', onclick: () => exportZip(mode) }, 'تصدير حزمة النشر (ZIP)')),
     explainCard(host),
+    lockCard(host),
     el('section.card', {}, el('h3', {}, 'نصوص التطبيق'),
       set('appName', 'اسم التطبيق'), set('org', 'اسم الحملة'), set('disclaimer', 'تنبيه التذييل'), set('copyright', 'سطر الحقوق'), set('terms', 'شروط الاستخدام (تظهر عند أول دخول)', 'textarea')),
     marjaCard(() => publishTab(host)),
@@ -197,6 +198,16 @@ function publishTab(host) {
 }
 
 // من يرى «شرح الشيخ»: إعداد عام، ويمكن استثناء أي شريحة من المحرر
+function lockCard(host) {
+  const s = A.pack.settings, on = Boolean(s.followLock);
+  const set = v => { if (v === on) return; logChange({ where: 'الإعدادات', field: 'تصفح المعتمر أثناء العرض', before: on ? 'ممنوع' : 'مسموح', after: v ? 'ممنوع' : 'مسموح' }); s.followLock = v; changed(); publishTab(host); };
+  return el('section.card', {}, el('h3', {}, 'تصفح المعتمر أثناء العرض'),
+    el('p.small', {}, 'عند «ممنوع» يبقى جوال المعتمر على شريحة الشيخ طوال العرض: تختفي أزرار التالي والسابق والرجوع، ولا يستطيع فتح شريحة أخرى حتى ينهي الشيخ العرض. هذا هو الوضع الذي يبدأ به كل عرض، ويستطيع الشيخ تغييره أثناء العرض من شاشته بزر «التصفح مسموح / ممنوع».'),
+    el('div.seg', {},
+      el('button', { type: 'button', 'aria-pressed': String(!on), onclick: () => set(false) }, 'مسموح'),
+      el('button', { type: 'button', 'aria-pressed': String(on), onclick: () => set(true) }, 'ممنوع')));
+}
+
 function explainCard(host) {
   const s = A.pack.settings;
   const slides = A.pack.chapters.flatMap(c => flatSlides(c)).map(x => x.slide);

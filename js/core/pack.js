@@ -27,6 +27,8 @@ export const DEFAULT_SETTINGS = {
   marjaMode: 'ask',
   // عنوان كتاب الشيخ (غلافه وأزراره)
   bookTitle: 'كتاب الشيخ',
+  // منع المعتمر من التصفح أثناء عرض الشيخ (الحالة الابتدائية؛ ويغيّرها الشيخ من شاشته)
+  followLock: false,
   explainFor: 'all', // من يرى «شرح الشيخ»: all = الشيخ والمعتمر، sheikh = الشيخ فقط (ويمكن تغييره لكل شريحة)
   marjas: [
     { id: 'khoei', name: 'الخوئي', aliases: ['الخوئي', 'خوئي', 'الخوئى'] },
@@ -125,6 +127,9 @@ export function pilgrimMarja(settings, stored) {
   return (settings.marjas || []).some(x => x.id === m) ? m : 'other';
 }
 export const bookTitle = settings => String(settings?.bookTitle || '').trim() || 'كتاب الشيخ';
+// حالة العرض m: show | hide | lock (ظاهر ومقيّد) | hidelock (مخفي ومقيّد)
+export const stateHidden = st => st?.m === 'hide' || st?.m === 'hidelock';
+export const stateLocked = st => st?.m === 'lock' || st?.m === 'hidelock';
 export const askingMarja = settings => (settings?.marjaMode || 'ask') === 'ask';
 
 /** من يرى «شرح الشيخ» لهذه الشريحة: إعداد الشريحة أولاً ثم الإعداد العام */
