@@ -115,13 +115,18 @@ function tawaf(stage, anim) {
 const SY = { top: 96, bottom: 348, greenA: 210, greenB: 254, go: 244, back: 156 };
 const up = lap => lap % 2 === 1; // الأشواط الفردية من الصفا إلى المروة
 const laneX = lap => (up(lap) ? SY.go : SY.back);
+// كل شوط يصل إلى الجبل ويلتفّ عنده، وينتهي ببداية المسار الآخر؛ الشوط الأول يبدأ من أسفل الصفا،
+// والسابع ينتهي بالالتفاف عند المروة فيظهر أنه أكمل الشوط.
+const SAFA_START = [200, 372], TURN = 34, OVER = 14;
 function lapPath(lap) {
-  const x = laneX(lap), [y0, y1] = up(lap) ? [SY.bottom, SY.top] : [SY.top, SY.bottom];
-  if (lap === 1) return `M ${x} ${y0} L ${x} ${y1}`;
-  // الالتفاف عند الجبل من المسار الآخر
-  const px = laneX(lap - 1), d = up(lap) ? 1 : -1;
-  return `M ${px} ${y0} C ${px} ${y0 + d * 26} ${x} ${y0 + d * 26} ${x} ${y0} L ${x} ${y1}`;
+  const { top: T0, bottom: B0, go, back } = SY;
+  if (up(lap)) {
+    const start = lap === 1 ? `M ${SAFA_START[0]} ${SAFA_START[1]} C ${SAFA_START[0]} ${B0 + 8} ${go} ${B0 + 14} ${go} ${B0}` : `M ${go} ${B0 - OVER}`;
+    return `${start} L ${go} ${T0} C ${go} ${T0 - TURN} ${back} ${T0 - TURN} ${back} ${T0} L ${back} ${T0 + OVER}`;
+  }
+  return `M ${back} ${T0 + OVER} L ${back} ${B0} C ${back} ${B0 + TURN} ${go} ${B0 + TURN} ${go} ${B0} L ${go} ${B0 - OVER}`;
 }
+const lapEnd = lap => (up(lap) ? [SY.back, SY.top + OVER, 90] : [SY.go, SY.bottom - OVER, -90]);
 
 function sai(stage, anim) {
   const id = DIAGRAM_STAGES.sai[stage]?.[0] || 'map';
@@ -141,8 +146,8 @@ function sai(stage, anim) {
     label(52, (SY.greenA + SY.greenB) / 2 - 11, 'الضوء', 'small' + (id === 'green' ? ' strong' : '')),
     label(52, (SY.greenA + SY.greenB) / 2 + 11, 'الأخضر', 'small' + (id === 'green' ? ' strong' : '')),
     // اسما المسارين واتجاههما
-    label(350, 140, 'ذهاب ↑', 'small strong'), label(350, 300, 'الأشواط', 'tiny'), label(350, 320, '١ · ٣ · ٥ · ٧', 'small strong'),
-    label(52, 140, 'إياب ↓', 'small strong'), label(52, 300, 'الأشواط', 'tiny'), label(52, 320, '٢ · ٤ · ٦', 'small strong'));
+    label(350, 140, 'ذهاب ↑', 'small strong'), label(350, 300, 'الأشواط', 'tiny'), label(350, 320, '١، ٣، ٥، ٧', 'small strong'),
+    label(52, 140, 'إياب ↓', 'small strong'), label(52, 300, 'الأشواط', 'tiny'), label(52, 320, '٢، ٤، ٦', 'small strong'));
   // المساران دائماً ظاهران خفيفين، مع أسهم الاتجاه
   for (const [x, u] of [[SY.go, true], [SY.back, false]]) {
     svg.append(s('line', { x1: x, y1: SY.bottom, x2: x, y2: SY.top, class: 'dg-guide' }));
@@ -158,11 +163,13 @@ function sai(stage, anim) {
     if (i === lap && anim) g.classList.add('wait');
     svg.append(g);
   }
+  // نقطة البدء عند الصفا
+  if (id === 'start' || lap) svg.append(s('circle', { cx: SAFA_START[0], cy: SAFA_START[1], r: 5, class: 'dg-startpt' }));
   let w = null;
   if (id === 'start' || lap) {
     w = walker();
-    const x = lap ? laneX(lap) : SY.go, y = lap ? (up(lap) ? SY.top : SY.bottom) : SY.bottom;
-    place(w, x, y, lap && !up(lap) ? 90 : -90);
+    if (lap) { const [x, y, d] = lapEnd(lap); place(w, x, y, d); }
+    else place(w, SAFA_START[0], SAFA_START[1], -90);
     svg.append(w);
   }
   const play = anim && lap ? () => {
@@ -172,7 +179,7 @@ function sai(stage, anim) {
       const p = path.getPointAtLength(len * ease(t));
       const q = path.getPointAtLength(Math.min(len, len * ease(t) + 1));
       const deg = Math.atan2(q.y - p.y, q.x - p.x) * 180 / Math.PI;
-      place(w, p.x, p.y, t >= 1 ? (up(lap) ? -90 : 90) : deg);
+      place(w, p.x, p.y, t >= 1 ? lapEnd(lap)[2] : deg);
       path.setAttribute('stroke-dashoffset', (100 * (1 - ease(t))).toFixed(2));
       if (t >= 1 && badge) badge.classList.remove('wait');
     } };
