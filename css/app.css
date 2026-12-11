@@ -543,3 +543,36 @@ dialog.modal .m-head, dialog.modal .m-foot { flex: none; }
 /* التلميح العربي داخل خانة الأرقام: بلا تباعد حتى لا تنفصل الحروف */
 .code-input:placeholder-shown { letter-spacing: 0 !important; }
 .code-input::placeholder { letter-spacing: 0 !important; font-size: .6em; font-weight: 700; word-spacing: 0; }
+
+/* لمستان سريعتان على «التالي» لا تكبّران الشاشة (يبقى التكبير بإصبعين) */
+html { touch-action: manipulation; }
+button, a, [role="button"] { touch-action: manipulation; }
+/* جواب السؤال قبل كشفه: مكانه محجوز ومحتواه غير ظاهر */
+.qa-a.concealed { visibility: hidden; }
+/* إعداد ومراجعة */
+.credits { margin: 12px 0 0; padding-top: 10px; border-top: 1px dashed var(--line); display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
+.credits dt { font-weight: 800; color: var(--gold); }
+.credits dd { margin: 0; }
+.credits dd p { margin: 0; }
+/* أسئلة المعتمرين (الشيخ) */
+.q-btn { position: relative; white-space: nowrap; }
+.q-btn.has-new { border-color: var(--red); }
+.q-count { display: inline-grid; place-items: center; min-width: 1.5em; height: 1.5em; padding: 0 .3em; margin-inline-start: 6px; border-radius: 99px; background: var(--teal); color: #fff; font-size: .85em; font-weight: 800; }
+.q-count.new { background: var(--red); }
+.q-panel { display: grid; gap: 10px; }
+.q-item { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--card); }
+.q-item .q-text { white-space: pre-wrap; font-size: 1.05em; line-height: 1.7; }
+.q-item .q-meta { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.q-item .tool.ok { color: var(--teal); font-weight: 800; }
+.q-item.done { opacity: .55; }
+.q-item.done .q-text { text-decoration: line-through; text-decoration-thickness: 1px; }
+.ask-btn { border-style: dashed; }
+.bd .bd-ear-in { fill: none; stroke: #b98b63; stroke-width: 1.5; stroke-linecap: round; }
+.bd .bd-brow { fill: none; stroke: #4b3a2c; stroke-width: 3.5; stroke-linecap: round; }
+.bd .bd-eye { fill: none; stroke: #7a5a3e; stroke-width: 2.2; stroke-linecap: round; }
+.bd .bd-hand-skin { fill: #e4bd96; stroke: #a8794f; stroke-width: 1.6; stroke-linejoin: round; }
+.bd .bd-finger-line { fill: none; stroke: #a8794f; stroke-width: 1.1; stroke-linecap: round; }
+.bd .bd-sleeve { fill: #dfe7ef; stroke: #9fb1c3; stroke-width: 1.6; stroke-linejoin: round; }
+.dg-chev { fill: none; stroke: var(--gold); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.dg-leader { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 2 3; opacity: .6; }
+.dg-divider { stroke: var(--line); stroke-width: 2; stroke-dasharray: 3 6; }

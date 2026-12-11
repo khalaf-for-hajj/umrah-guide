@@ -32,7 +32,8 @@ const numBadge = (x, y, n, cls = '') => s('g', { class: 'dg-num ' + cls, transfo
 // الحركة عكس عقارب الساعة كما تُرى من الأعلى، فتكون الكعبة عن يسار الطائف.
 const T = { cx: 190, cy: 200, stone: [240, 160] };
 T.a0 = Math.atan2(T.stone[1] - T.cy, T.stone[0] - T.cx); // زاوية خط البدء
-const ringR = lap => 104 + 7 * lap;
+// كل الأشواط على المسار نفسه حول الكعبة (لا تتسع الدائرة من شوط لآخر)
+const ringR = () => 102; // قريب من الكعبة، وخارج حِجر إسماعيل ومقام إبراهيم
 const pt = (r, a) => [T.cx + r * Math.cos(a), T.cy + r * Math.sin(a)];
 const heading = a => Math.atan2(-Math.cos(a), Math.sin(a)) * 180 / Math.PI; // اتجاه السير عكس عقارب الساعة
 function ringPath(r) {
@@ -46,11 +47,14 @@ function tawaf(stage, anim) {
   const svg = s('svg', { viewBox: '0 0 400 420', class: 'dg-svg', role: 'img', 'aria-label': 'مخطط الطواف من الأعلى' });
   svg.append(
     s('circle', { cx: T.cx, cy: T.cy, r: 168, class: 'dg-floor' }),
-    s('circle', { cx: T.cx, cy: T.cy, r: 118, class: 'dg-guide' + (lap ? ' faint' : '') }));
-  // الأشواط المكتملة حلقاتٌ متتالية
-  for (let i = 1; i <= lap; i++) {
-    const cur = i === lap;
-    svg.append(s('path', { d: ringPath(ringR(i)), class: 'dg-ring' + (cur ? ' cur' : ''), pathLength: 100, 'stroke-dasharray': cur && anim ? '100' : null, 'stroke-dashoffset': cur && anim ? '100' : null }));
+    s('circle', { cx: T.cx, cy: T.cy, r: ringR(), class: 'dg-guide' }));
+  // الأشواط على المسار نفسه: المكتملة خط ثابت، والحالي يُرسم مع حركة الطائف
+  if (lap > 1) svg.append(s('path', { d: ringPath(ringR()), class: 'dg-ring' }));
+  if (lap) svg.append(s('path', { d: ringPath(ringR()), class: 'dg-ring cur', pathLength: 100, 'stroke-dasharray': anim ? '100' : null, 'stroke-dashoffset': anim ? '100' : null }));
+  // اتجاه الطواف: أسهم صغيرة خارج المسار (عكس عقارب الساعة)
+  for (const d of [160, 250, 340, 70]) {
+    const a = d * Math.PI / 180, [x, y] = pt(ringR() + 16, a);
+    svg.append(s('path', { d: 'M -5 -6 L 5 0 L -5 6', class: 'dg-chev', transform: `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${heading(a).toFixed(1)})` }));
   }
   // حِجر إسماعيل
   svg.append(s('path', { d: 'M 160 168 C 104 168 104 232 160 232', class: 'dg-hijr' + (id === 'map' ? ' hl' : '') }));
@@ -62,7 +66,7 @@ function tawaf(stage, anim) {
   // خط البدء والانتهاء والحجر الأسود
   const showStart = id !== 'map';
   if (showStart) {
-    const [ex, ey] = pt(ringR(7) + 14, T.a0);
+    const [ex, ey] = pt(ringR() + 18, T.a0);
     svg.append(s('line', { x1: T.stone[0], y1: T.stone[1], x2: ex.toFixed(1), y2: ey.toFixed(1), class: 'dg-startline' }));
   }
   svg.append(s('circle', { cx: T.stone[0], cy: T.stone[1], r: 7, class: 'dg-stone' + (id === 'start' || id === 'lap7' ? ' pulse' : '') }));
@@ -76,12 +80,12 @@ function tawaf(stage, anim) {
   svg.append(
     label(T.cx + 6, T.cy + 20, 'الكعبة', 'on-dark'),
     label(136, 200, 'الحِجر', 'small'),
-    label(206, 104, 'مقام إبراهيم', 'small'),
-    label(T.stone[0] + 62, T.stone[1] + 30, 'الحجر الأسود', 'small' + (showStart ? ' strong' : '')));
+    s('line', { x1: 215, y1: 92, x2: 215, y2: 119, class: 'dg-leader' }), label(222, 80, 'مقام إبراهيم', 'small'),
+    label(326, 178, 'الحجر', 'small' + (showStart ? ' strong' : '')), label(326, 198, 'الأسود', 'small' + (showStart ? ' strong' : '')));
   // الطائف
   let w = null, left = null;
   if (id === 'left' || lap) {
-    const r = lap ? ringR(lap) : ringR(1);
+    const r = ringR();
     const [x, y] = pt(r, T.a0);
     w = walker(); place(w, x, y, heading(T.a0));
     if (id === 'left') {
@@ -94,7 +98,7 @@ function tawaf(stage, anim) {
   }
   // الحركة: الطائف يدور شوطاً كاملاً عكس عقارب الساعة ويُرسم أثره
   const play = anim && lap ? () => {
-    const r = ringR(lap), trail = svg.querySelector('.dg-ring.cur'), badge = svg.querySelector('.dg-num.wait');
+    const r = ringR(), trail = svg.querySelector('.dg-ring.cur'), badge = svg.querySelector('.dg-num.wait');
     return { dur: 3600, frame: t => {
       const a = T.a0 - 2 * Math.PI * ease(t);
       const [x, y] = pt(r, a); place(w, x, y, heading(a));
@@ -106,47 +110,58 @@ function tawaf(stage, anim) {
 }
 
 // ---------------------------------------------------------------- السعي
-// الصفا في الأسفل والمروة في الأعلى؛ كل شوط مسار مستقل حتى يظهر العدد.
-const SY = { top: 92, bottom: 352, greenA: 222, greenB: 268 };
-const laneX = lap => 200 - (lap - 4) * 26; // الشوط الأول من اليمين
+// الصفا في الأسفل والمروة في الأعلى. مساران: الذهاب من الصفا إلى المروة (يمين) والإياب من المروة إلى الصفا (يسار)؛
+// الذهاب شوط والإياب شوط، فالأشواط الفردية ذهاب والزوجية إياب، ويُختم بالمروة. العدّاد أسفل الرسم.
+const SY = { top: 96, bottom: 348, greenA: 210, greenB: 254, go: 244, back: 156 };
 const up = lap => lap % 2 === 1; // الأشواط الفردية من الصفا إلى المروة
+const laneX = lap => (up(lap) ? SY.go : SY.back);
 function lapPath(lap) {
   const x = laneX(lap), [y0, y1] = up(lap) ? [SY.bottom, SY.top] : [SY.top, SY.bottom];
   if (lap === 1) return `M ${x} ${y0} L ${x} ${y1}`;
-  const px = laneX(lap - 1), d = up(lap) ? -1 : 1;
-  return `M ${px} ${y0} Q ${(px + x) / 2} ${y0 - d * 14} ${x} ${y0 + d * 16} L ${x} ${y1}`;
+  // الالتفاف عند الجبل من المسار الآخر
+  const px = laneX(lap - 1), d = up(lap) ? 1 : -1;
+  return `M ${px} ${y0} C ${px} ${y0 + d * 26} ${x} ${y0 + d * 26} ${x} ${y0} L ${x} ${y1}`;
 }
 
 function sai(stage, anim) {
   const id = DIAGRAM_STAGES.sai[stage]?.[0] || 'map';
   const lap = id.startsWith('lap') ? Number(id.slice(3)) : 0;
-  const svg = s('svg', { viewBox: '0 0 400 440', class: 'dg-svg', role: 'img', 'aria-label': 'مخطط السعي بين الصفا والمروة' });
+  const svg = s('svg', { viewBox: '0 0 400 470', class: 'dg-svg', role: 'img', 'aria-label': 'مخطط السعي بين الصفا والمروة: ذهاب وإياب' });
   svg.append(
-    s('rect', { x: 92, y: 62, width: 216, height: 316, rx: 14, class: 'dg-floor' }),
-    s('rect', { x: 92, y: SY.greenA, width: 216, height: SY.greenB - SY.greenA, class: 'dg-green' + (id === 'green' ? ' hl' : '') }),
-    s('line', { x1: 92, y1: SY.greenA, x2: 308, y2: SY.greenA, class: 'dg-greenline' }),
-    s('line', { x1: 92, y1: SY.greenB, x2: 308, y2: SY.greenB, class: 'dg-greenline' }),
+    s('rect', { x: 96, y: 62, width: 208, height: 320, rx: 14, class: 'dg-floor' }),
+    s('rect', { x: 96, y: SY.greenA, width: 208, height: SY.greenB - SY.greenA, class: 'dg-green' + (id === 'green' ? ' hl' : '') }),
+    s('line', { x1: 96, y1: SY.greenA, x2: 304, y2: SY.greenA, class: 'dg-greenline' }),
+    s('line', { x1: 96, y1: SY.greenB, x2: 304, y2: SY.greenB, class: 'dg-greenline' }),
+    s('line', { x1: 200, y1: 70, x2: 200, y2: 374, class: 'dg-divider' }),
     // الجبلان
-    s('path', { d: 'M 104 62 Q 200 -22 296 62 Z', class: 'dg-hill' + (id === 'lap7' ? ' hl' : '') }),
-    s('path', { d: 'M 104 378 Q 200 462 296 378 Z', class: 'dg-hill' + (id === 'start' ? ' hl' : '') }),
+    s('path', { d: 'M 108 62 Q 200 -22 292 62 Z', class: 'dg-hill' + (id === 'lap7' ? ' hl' : '') }),
+    s('path', { d: 'M 108 382 Q 200 466 292 382 Z', class: 'dg-hill' + (id === 'start' ? ' hl' : '') }),
     label(200, 40, 'المروة', 'on-dark big'),
-    label(200, 398, 'الصفا', 'on-dark big'),
-    label(50, (SY.greenA + SY.greenB) / 2 - 11, 'الضوء', 'small' + (id === 'green' ? ' strong' : '')),
-    label(50, (SY.greenA + SY.greenB) / 2 + 11, 'الأخضر', 'small' + (id === 'green' ? ' strong' : '')));
-  if (id === 'map') svg.append(s('line', { x1: 200, y1: SY.bottom, x2: 200, y2: SY.top, class: 'dg-guide' }));
+    label(200, 404, 'الصفا', 'on-dark big'),
+    label(52, (SY.greenA + SY.greenB) / 2 - 11, 'الضوء', 'small' + (id === 'green' ? ' strong' : '')),
+    label(52, (SY.greenA + SY.greenB) / 2 + 11, 'الأخضر', 'small' + (id === 'green' ? ' strong' : '')),
+    // اسما المسارين واتجاههما
+    label(350, 140, 'ذهاب ↑', 'small strong'), label(350, 300, 'الأشواط', 'tiny'), label(350, 320, '١ · ٣ · ٥ · ٧', 'small strong'),
+    label(52, 140, 'إياب ↓', 'small strong'), label(52, 300, 'الأشواط', 'tiny'), label(52, 320, '٢ · ٤ · ٦', 'small strong'));
+  // المساران دائماً ظاهران خفيفين، مع أسهم الاتجاه
+  for (const [x, u] of [[SY.go, true], [SY.back, false]]) {
+    svg.append(s('line', { x1: x, y1: SY.bottom, x2: x, y2: SY.top, class: 'dg-guide' }));
+    for (const y of [140, 300]) svg.append(s('path', { d: 'M -5 -6 L 5 0 L -5 6', class: 'dg-chev', transform: `translate(${x + (u ? 18 : -18)} ${y}) rotate(${u ? -90 : 90})` }));
+  }
   for (let i = 1; i <= lap; i++) {
     const cur = i === lap;
     svg.append(s('path', { d: lapPath(i), class: 'dg-ring' + (cur ? ' cur' : ''), pathLength: 100, 'stroke-dasharray': cur && anim ? '100' : null, 'stroke-dashoffset': cur && anim ? '100' : null }));
   }
-  for (let i = 1; i <= lap; i++) {
-    const g = numBadge(laneX(i), up(i) ? SY.top - 16 : SY.bottom + 16, i, i === lap ? 'cur' : 'done');
+  // عدّاد الأشواط (الأول من اليمين)
+  if (lap) for (let i = 1; i <= 7; i++) {
+    const g = numBadge(200 + (4 - i) * 34, 452, i, i < lap ? 'done' : i === lap ? 'cur' : 'todo');
     if (i === lap && anim) g.classList.add('wait');
     svg.append(g);
   }
   let w = null;
   if (id === 'start' || lap) {
     w = walker();
-    const x = lap ? laneX(lap) : laneX(1), y = lap ? (up(lap) ? SY.top : SY.bottom) : SY.bottom;
+    const x = lap ? laneX(lap) : SY.go, y = lap ? (up(lap) ? SY.top : SY.bottom) : SY.bottom;
     place(w, x, y, lap && !up(lap) ? 90 : -90);
     svg.append(w);
   }
@@ -168,6 +183,7 @@ function sai(stage, anim) {
 // سجل الرسوم: كل نوع دالة ترسم المرحلة (stage) وتعيد { svg, play }؛ play (اختياري) يحرّك الانتقال إلى هذه المرحلة.
 // printStage: المرحلة التي تُطبع في كتاب الشيخ وورقة المراجعة (الافتراضي: الأخيرة)
 const DRAW = {};
+export const drawDiagram = (kind, stage, anim, ctx = {}) => DRAW[kind](stage, anim, ctx);
 const PRINT = {};
 export function registerDiagram(kind, fn, { printStage } = {}) { DRAW[kind] = fn; if (printStage != null) PRINT[kind] = printStage; }
 registerDiagram('tawaf', tawaf);

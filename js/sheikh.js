@@ -12,6 +12,7 @@ import { toLatinDigits } from './core/arabic.js';
 import config from '../config.js';
 import { selfCreateAllowed, createRoomDialog } from './core/room-create.js';
 import { applyCachedLive, refreshLive } from './core/live-settings.js';
+import { createQuestions } from './sheikh-questions.js';
 
 const S = {
   pack: null,
@@ -27,6 +28,7 @@ const S = {
 const app = $('#app');
 const ctx = () => ({ viewer: 'sheikh', marja: 'other', marjas: S.pack.settings.marjas, resolveMedia: s => 'content/' + s, dataSaver: false });
 const auth = () => ({ p_code: S.cred.code, p_pin: S.cred.pin });
+const QS = createQuestions(auth);
 
 // ---------- حساب وقت الشرح ----------
 const T = {
@@ -82,6 +84,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) T.sen
 
 // ---------- الدخول ----------
 function viewLogin(msg) {
+  QS.stop();
   const code = el('input.code-input', { type: 'text', inputmode: 'numeric', maxlength: 4, placeholder: 'رقم الغرفة', 'aria-label': 'رقم الغرفة', value: S.cred?.code || '' });
   const pin = el('input.code-input', { type: 'password', inputmode: 'numeric', maxlength: 6, placeholder: 'الرقم السري', 'aria-label': 'الرقم السري', autocomplete: 'off' });
   const go = async () => {
@@ -117,7 +120,7 @@ function viewLogin(msg) {
       : el('div.banner', {}, 'المتابعة التلقائية غير مضبوطة بعد. يمكنك العرض بالوضع اليدوي: تعلن رقم الشريحة والمعتمرون يذهبون إليها.'),
     createSlot,
     el('section.card', { style: { display: 'grid', gap: '10px' } }, el('button.btn.big.ghost.block', { type: 'button', onclick: startManual }, 'اعرض بالوضع اليدوي (بلا متابعة)'),
-      el('a.btn.ghost.block', { href: 'book.html', target: '_blank', rel: 'noopener' }, `📖 ${bookTitle(S.pack.settings)} (للقراءة والطباعة)`)),
+      S.pack.settings.bookForSheikh ? el('a.btn.ghost.block', { href: 'book.html', target: '_blank', rel: 'noopener' }, `📖 ${bookTitle(S.pack.settings)} (للقراءة والطباعة)`) : null),
     el('p.center', {}, el('a', { href: 'index.html' }, 'العودة لصفحة المعتمر')),
     footer(S.pack.settings)));
   setTimeout(() => (S.cred?.code ? pin : code).focus(), 50);
@@ -125,6 +128,7 @@ function viewLogin(msg) {
 
 function viewHome(msg) {
   const r = S.room;
+  if (S.cred) QS.start();
   app.replaceChildren(el('main', {},
     el('img.hero-logo', { src: 'assets/img/logo-full.png', alt: 'حملة الخلف للحج والعمرة', style: { width: '160px', height: '160px' } }),
     msg ? el('div.banner', {}, msg) : null,
@@ -138,8 +142,9 @@ function viewHome(msg) {
       el('p', {}, r.live ? '🟢 العرض قائم الآن' : 'لم يبدأ العرض بعد')),
     el('section.card', { style: { display: 'grid', gap: '10px' } },
       el('button.btn.huge.block', { type: 'button', onclick: startSession }, r.live ? 'متابعة العرض' : 'ابدأ العرض'),
+      QS.button('btn.big.ghost.block'),
       r.live ? el('button.btn.danger.block', { type: 'button', onclick: endSession }, 'إنهاء العرض') : null,
-      el('a.btn.ghost.block', { href: 'book.html', target: '_blank', rel: 'noopener' }, `📖 ${bookTitle(S.pack.settings)} (للقراءة والطباعة)`),
+      S.pack.settings.bookForSheikh ? el('a.btn.ghost.block', { href: 'book.html', target: '_blank', rel: 'noopener' }, `📖 ${bookTitle(S.pack.settings)} (للقراءة والطباعة)`) : null,
       el('button.btn.ghost.block', { type: 'button', onclick: () => { store.del('sh.cred'); store.del('sh.room'); store.del('sh.presenting'); S.cred = null; S.room = null; viewLogin(); } }, 'تسجيل الخروج من هذا الجهاز')),
     footer(S.pack.settings)));
 }
@@ -211,6 +216,7 @@ function presenter() {
   ui.banner = el('div');
   const ch = findChapter(S.pack, S.pos.ch);
   const exit = () => { T.stop(); store.del('sh.presenting'); S.room ? viewHome() : viewLogin(); };
+  if (live) QS.start(); else QS.stop();
   app.replaceChildren(
     el('div.sh-top', {},
       el('img.mark', { src: 'assets/img/logo-mark.jpg', alt: '', style: { width: '40px', height: '40px', borderRadius: '8px', background: '#fff' } }),
@@ -219,6 +225,7 @@ function presenter() {
       el('button.btn.ghost.wide-only', { type: 'button', onclick: chooseChapter }, 'الأبواب'),
       live ? el('button.btn.danger.wide-only', { type: 'button', onclick: endSession }, 'إنهاء العرض')
         : el('button.btn.ghost.wide-only', { type: 'button', onclick: exit }, 'خروج'),
+      live ? QS.button() : null,
       // الجوال: بقية الأزرار في قائمة واحدة
       el('button.btn.ghost.phone-only', { type: 'button', 'aria-label': 'القائمة', onclick: () => phoneMenu(live, exit) }, '☰')),
     ui.banner,

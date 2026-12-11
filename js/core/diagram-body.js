@@ -167,37 +167,59 @@ function wuduArm(mode, side, anim) {
   return { svg, play };
 }
 
-// ---- الرأس: مسح مقدّم الرأس ببقية البلل (منظر جانبي، الجبهة إلى اليمين)
+// ---- الرأس: مسح مقدّم الرأس ببقية البلل (منظر جانبي، الوجه إلى اليمين)
+// الكف على الرأس والأصابع الثلاث المضمومة متجهة إلى الجبهة، تمسح من أعلى مقدّم الرأس نزولاً إلى قصاص الشعر.
 function wuduHead(anim) {
   const svg = svgRoot('مسح مقدّم الرأس');
-  const cx = 196, cy = 214, rx = 100, ry = 118;
+  const cx = 190, cy = 200, rx = 96, ry = 118; // فروة الرأس (قطع ناقص)
   const P = (r1, r2, a) => [cx + r1 * Math.cos(a), cy + r2 * Math.sin(a)];
   const deg = d => (d * Math.PI) / 180;
-  const A0 = deg(-84), A1 = deg(-34); // مقدّم الرأس: نحو ربعه مما يلي الجبهة
-  const [ox0, oy0] = P(108, 126, A0), [ox1, oy1] = P(108, 126, A1), [ix1, iy1] = P(92, 110, A1), [ix0, iy0] = P(92, 110, A0);
   const f = n => n.toFixed(1);
-  const [bx, by] = P(108, 126, deg(160)), [bix, biy] = P(92, 110, deg(160));
+  const A0 = deg(-82), A1 = deg(-40); // مقدّم الرأس: نحو ربعه مما يلي الجبهة، وينتهي عند قصاص الشعر
+  const [bx, by] = P(rx, ry, deg(160)), [fx0, fy0] = P(rx, ry, deg(-30));
+  const [hx, hy] = P(104, 126, deg(150)), [hlx, hly] = P(rx, ry, deg(-38)), [hox, hoy] = P(104, 126, deg(-37));
+  // الرأس والوجه والرقبة في خط واحد
+  const face = `M${f(bx)} ${f(by)} A${rx} ${ry} 0 0 1 ${f(fx0)} ${f(fy0)}`
+    + ' C 282 156 287 170 285 184 C 289 197 301 214 311 231 C 314 239 307 245 295 246'
+    + ' C 296 254 299 259 293 263 C 297 269 297 277 291 282 C 291 295 289 307 280 313'
+    + ' C 268 321 249 321 237 318 L 241 384 L 150 384 L 152 302'
+    + ` C 128 286 107 266 ${f(bx)} ${f(by)} Z`;
+  // الشعر: من الخلف فوق الرأس إلى قصاص الشعر، ثم السالف أمام الأذن
+  const hair = `M${f(hx)} ${f(hy)} A104 126 0 0 1 ${f(hox)} ${f(hoy)} L${f(hlx)} ${f(hly)}`
+    + ' C 254 140 242 150 228 160 C 216 168 211 182 213 204 L 202 205 C 199 184 188 178 174 183'
+    + ' C 162 190 161 214 166 232 C 160 250 152 262 142 271 Z';
+  const [ox0, oy0] = P(106, 128, A0), [ox1, oy1] = P(106, 128, A1), [ix1, iy1] = P(88, 110, A1), [ix0, iy0] = P(88, 110, A0);
   svg.append(
-    s('path', { d: 'M48 420 Q 60 360 150 350 L 250 350 Q 340 360 352 420 Z', class: 'bd-cloth' }),
-    s('path', { d: 'M150 300 L 236 300 L 240 372 L 146 372 Z', class: 'bd-skin' }),
-    // رأس من الجانب (الجبهة والأنف إلى اليمين) بلا ملامح
-    s('path', { d: `M${cx - rx} ${cy} A${rx} ${ry} 0 0 1 ${cx + 78} ${cy - 74} C ${cx + 96} ${cy - 50} ${cx + 100} ${cy - 22} ${cx + 100} ${cy - 2} L ${cx + 118} ${cy + 30} L ${cx + 100} ${cy + 38} C ${cx + 102} ${cy + 60} ${cx + 96} ${cy + 84} ${cx + 70} ${cy + 100} C ${cx + 30} ${cy + 124} ${cx - 40} ${cy + 116} ${cx - 70} ${cy + 86} C ${cx - 92} ${cy + 62} ${cx - rx} ${cy + 30} ${cx - rx} ${cy} Z`, class: 'bd-skin' }),
-    s('ellipse', { cx: cx - 18, cy: cy + 6, rx: 13, ry: 24, class: 'bd-ear' }),
-    // الشعر من الخلف إلى قصاص الشعر
-    s('path', { d: `M${f(bx)} ${f(by)} A108 126 0 0 1 ${f(ox1)} ${f(oy1)} L${f(ix1)} ${f(iy1)} A92 110 0 0 0 ${f(bix)} ${f(biy)} Z`, class: 'bd-hair' }),
-    s('path', { d: `M${f(ox0)} ${f(oy0)} A108 126 0 0 1 ${f(ox1)} ${f(oy1)} L${f(ix1)} ${f(iy1)} A92 110 0 0 0 ${f(ix0)} ${f(iy0)} Z`, class: 'bd-region' }));
+    s('path', { d: 'M48 420 Q 60 366 150 356 L 250 356 Q 340 366 352 420 Z', class: 'bd-cloth' }),
+    s('path', { d: face, class: 'bd-skin' }),
+    s('path', { d: hair, class: 'bd-hair' }),
+    s('ellipse', { cx: 186, cy: 212, rx: 12, ry: 21, class: 'bd-ear' }),
+    s('path', { d: 'M 182 200 C 190 202 190 220 184 224', class: 'bd-ear-in' }),
+    // حاجب وعين مغمضة (خطوط بسيطة)
+    s('path', { d: 'M 258 178 Q 270 171 283 176', class: 'bd-brow' }),
+    s('path', { d: 'M 263 194 Q 271 199 279 194', class: 'bd-eye' }),
+    s('path', { d: 'M 284 272 L 292 272', class: 'bd-eye' }),
+    s('path', { d: `M${f(ox0)} ${f(oy0)} A106 128 0 0 1 ${f(ox1)} ${f(oy1)} L${f(ix1)} ${f(iy1)} A88 110 0 0 0 ${f(ix0)} ${f(iy0)} Z`, class: 'bd-region' }));
   // أثر المسح على وسط المنطقة
-  const mid = a => P(100, 118, a);
-  const [mx0, my0] = mid(A0), [mx1, my1] = mid(A1);
-  const trail = s('path', { d: `M${f(mx0)} ${f(my0)} A100 118 0 0 1 ${f(mx1)} ${f(my1)}`, class: 'bd-wipe', pathLength: 100, 'stroke-dasharray': '100', 'stroke-dashoffset': anim ? '100' : '0' });
-  // ثلاث أصابع مضمومة
-  const hand = s('g', { class: 'bd-hand' }, s('rect', { x: -34, y: -21, width: 68, height: 14, rx: 7 }), s('rect', { x: -36, y: -7, width: 72, height: 14, rx: 7 }), s('rect', { x: -32, y: 7, width: 64, height: 14, rx: 7 }), s('rect', { x: 26, y: -24, width: 46, height: 50, rx: 14 }));
-  const placeHand = a => { const [hx, hy] = P(122, 140, a); const t = Math.atan2(ry * Math.cos(a), -rx * Math.sin(a)) * 180 / Math.PI; hand.setAttribute('transform', `translate(${f(hx)} ${f(hy)}) rotate(${f(t + 180)})`); };
+  const [mx0, my0] = P(100, 122, A0), [mx1, my1] = P(100, 122, A1);
+  const trail = s('path', { d: `M${f(mx0)} ${f(my0)} A100 122 0 0 1 ${f(mx1)} ${f(my1)}`, class: 'bd-wipe', pathLength: 100, 'stroke-dasharray': '100', 'stroke-dashoffset': anim ? '100' : '0' });
+  // اليد من الجانب: الأصابع (أطرافها عند نقطة الأصل) متجهة إلى الجبهة، والكف خلفها على الرأس، والساعد مرتفع إلى الخلف
+  const hand = s('g', { class: 'bd-hand2' },
+    s('path', { d: 'M -150 -96 L -118 -118 L -66 -30 L -96 -12 Z', class: 'bd-sleeve' }),
+    s('path', { d: 'M -100 -14 L -70 -34 C -60 -30 -52 -24 -46 -18 L -44 0 L -92 0 Z', class: 'bd-hand-skin' }),
+    s('path', { d: 'M -96 0 C -96 -16 -82 -24 -58 -24 C -46 -24 -40 -16 -38 -12 L -4 -10 C 2 -9 4 -2 0 0 Z', class: 'bd-hand-skin' }),
+    s('path', { d: 'M -40 -7 L -6 -6 M -40 -3.5 L -5 -3', class: 'bd-finger-line' }),
+    s('path', { d: 'M -70 -22 C -64 -30 -52 -30 -48 -22', class: 'bd-finger-line' }));
+  const placeHand = a => {
+    const [tx, ty] = P(rx + 2, ry + 2, a);
+    const t = Math.atan2(ry * Math.cos(a), -rx * Math.sin(a)) * 180 / Math.PI;
+    hand.setAttribute("transform", `translate(${f(tx)} ${f(ty)}) rotate(${f(t - 18)}) scale(1.22)`);
+  };
   placeHand(anim ? A0 : A1);
   svg.append(trail, hand,
-    s('line', { x1: f(ox1 - 10), y1: f(oy1 - 14), x2: 330, y2: 84, class: 'bd-leader' }), label(338, 70, 'مقدّم الرأس', 'small strong'),
-    label(f(ix1 + 54), f(iy1 + 22), 'قصاص الشعر', 'tiny'),
-    label(110, 92, 'ببقية البلل', 'small'), label(110, 114, 'دون ماء جديد', 'tiny'));
+    s('line', { x1: f(ox1 + 4), y1: f(oy1 - 8), x2: 330, y2: 66, class: 'bd-leader' }), label(338, 54, 'مقدّم الرأس', 'small strong'),
+    label(330, 150, 'قصاص الشعر', 'tiny'), s('line', { x1: 302, y1: 150, x2: f(hlx + 4), y2: f(hly + 2), class: 'bd-leader' }),
+    label(72, 300, 'ببقية البلل', 'small'), label(72, 322, 'دون ماء جديد', 'tiny'));
   const play = anim ? () => ({ dur: 2400, frame: t => { placeHand(lerp(A0, A1, ease(t))); trail.setAttribute('stroke-dashoffset', f(100 * (1 - ease(t)))); } }) : null;
   return { svg, play };
 }

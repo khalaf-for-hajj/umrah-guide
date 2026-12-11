@@ -3,7 +3,7 @@
 import { rpc, relayConfigured } from './relay.js';
 import { store } from './store.js';
 
-export const LIVE_KEYS = ['explainFor', 'followLock', 'marjaMode', 'bookTitle'];
+export const LIVE_KEYS = ['explainFor', 'followLock', 'marjaMode', 'bookTitle', 'bookForSheikh', 'askOn'];
 
 /** ينظّف القيم القادمة من قاعدة البيانات */
 export function cleanLive(o) {
@@ -13,6 +13,8 @@ export function cleanLive(o) {
   if (typeof o.followLock === 'boolean') out.followLock = o.followLock;
   if (typeof o.marjaMode === 'string' && /^[a-z0-9_-]{1,40}$/i.test(o.marjaMode)) out.marjaMode = o.marjaMode;
   if (typeof o.bookTitle === 'string' && o.bookTitle.trim()) out.bookTitle = o.bookTitle.trim().slice(0, 120);
+  if (typeof o.bookForSheikh === 'boolean') out.bookForSheikh = o.bookForSheikh;
+  if (typeof o.askOn === 'boolean') out.askOn = o.askOn;
   return out;
 }
 

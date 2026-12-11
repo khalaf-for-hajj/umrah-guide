@@ -22,8 +22,8 @@ function badge(b) { return b ? el('span.badge', { 'aria-label': 'رقم ' + b },
 
 function statusChip(st, ctx) {
   if (!st) return null;
-  // المعتمر لا يرى «غير محدد» حتى لا تزدحم الشاشة؛ الشيخ والمحرر يرونها
-  if (st === 'unspecified' && ctx.viewer === 'pilgrim') return null;
+  // «غير محدد» وسم داخلي للمراجعة (لم يُحدَّد مرجع الجواب): يراه المحرر فقط
+  if (st === 'unspecified' && ctx.viewer !== 'editor') return null;
   return el('span.chip.st-' + st, {}, STATUS_LABELS[st] || st);
 }
 
@@ -110,12 +110,13 @@ registerBlock('qa', {
     { key: 'aStatus', label: 'حالة الجواب', kind: 'select', options: STATUS_OPTS },
   ],
   render(b, ctx) {
-    const ans = el('div.qa-a', { hidden: ctx.viewer === 'pilgrim' ? true : null },
+    // الجواب المخفي يحجز مكانه (يُقاس حجم الشريحة والجواب ظاهر) فلا يُقص عند كشفه
+    const ans = el('div.qa-a' + (ctx.viewer === 'pilgrim' ? '.concealed' : ''), { 'aria-hidden': ctx.viewer === 'pilgrim' ? 'true' : null },
       b.a?.trim() ? [paras(b.a), statusChip(b.aStatus, ctx)] : el('p.pending', {}, 'بانتظار الإضافة'));
     const btn = ctx.viewer === 'pilgrim'
       ? el('button.btn.reveal', {
         type: 'button', 'aria-expanded': 'false',
-        onclick: e => { ans.hidden = !ans.hidden; e.currentTarget.setAttribute('aria-expanded', String(!ans.hidden)); e.currentTarget.textContent = ans.hidden ? 'اكشف الجواب' : 'أخفِ الجواب'; },
+        onclick: e => { const h = ans.classList.toggle('concealed'); ans.setAttribute('aria-hidden', String(h)); e.currentTarget.setAttribute('aria-expanded', String(!h)); e.currentTarget.textContent = h ? 'اكشف الجواب' : 'أخفِ الجواب'; },
       }, 'اكشف الجواب') : null;
     return el('div.blk.qa', {}, badge(b.badge), el('div.qa-q', {}, paras(b.q)), btn, ans);
   },

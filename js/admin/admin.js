@@ -79,7 +79,10 @@ function chaptersTab(host) {
           if (v === before) return;
           A.pack.settings.bookTitle = v; logChange({ where: 'الإعدادات', field: 'عنوان كتاب الشيخ', before, after: v }); changed(); chaptersTab(host); syncLive();
         } })),
-      el('p.small', {}, 'كتاب للطباعة أو الحفظ PDF فيه العرض كاملاً خطوة بخطوة مع شرح الشيخ وملاحظاته، ترسله لشيخ الباص ليقرأه قبل المحاضرة. يُبنى من نسخة العمل الحالية، ويستطيع الشيخ أيضاً فتحه من شاشته بعد الدخول.'),
+      el('label.check', {}, el('input', { type: 'checkbox', checked: A.pack.settings.bookForSheikh ? true : null, onchange: e => {
+        A.pack.settings.bookForSheikh = e.target.checked; logChange({ where: 'الإعدادات', field: 'زر الكتاب في شاشة الشيخ', before: String(!e.target.checked), after: String(e.target.checked) }); changed(); syncLive();
+      } }), ' إظهار زر الكتاب في شاشة الشيخ (عند الإلغاء يبقى الكتاب لك أنت فقط من هنا)'),
+      el('p.small', {}, 'كتاب للطباعة أو الحفظ PDF فيه العرض كاملاً خطوة بخطوة مع شرح الشيخ وملاحظاته، ترسله لشيخ الباص ليقرأه قبل المحاضرة. يُبنى من نسخة العمل الحالية.'),
       el('button.btn', { type: 'button', onclick: () => openBook('all') }, `افتح ${bookTitle(A.pack.settings)} لكل الأبواب`)));
 }
 
@@ -186,8 +189,11 @@ function publishTab(host) {
       ghStatusLine(() => publishTab(host))),
     explainCard(host),
     lockCard(host),
+    askCard(host),
     el('section.card', {}, el('h3', {}, 'نصوص التطبيق'),
-      set('appName', 'اسم التطبيق'), set('org', 'اسم الحملة'), set('disclaimer', 'تنبيه التذييل'), set('copyright', 'سطر الحقوق'), set('terms', 'شروط الاستخدام (تظهر عند أول دخول)', 'textarea')),
+      set('appName', 'اسم التطبيق'), set('org', 'اسم الحملة'), set('disclaimer', 'تنبيه التذييل'), set('copyright', 'سطر الحقوق'), set('terms', 'شروط الاستخدام (تظهر عند أول دخول)', 'textarea'),
+      set('preparedBy', 'إعداد (اسم من أعدّ الدليل — يظهر تحت الشروط وفي «حول الدليل»)'), set('reviewedBy', 'المراجعة العلمية (أسماء المراجعين — سطر لكل اسم)', 'textarea'),
+      set('about', 'نبذة «حول الدليل» (تظهر في صفحة حول الدليل)', 'textarea')),
     marjaCard(() => publishTab(host)),
     el('section.card', {}, el('h3', {}, 'نسخة العمل'),
       el('p.small', {}, 'تُحفظ تلقائياً في هذا المتصفح. احفظ نسخة احتياطية قبل مسح بيانات المتصفح.'),
@@ -203,6 +209,16 @@ function publishTab(host) {
 }
 
 // من يرى «شرح الشيخ»: إعداد عام، ويمكن استثناء أي شريحة من المحرر
+function askCard(host) {
+  const s = A.pack.settings, on = s.askOn !== false;
+  const set = v => { if (v === on) return; logChange({ where: 'الإعدادات', field: 'أسئلة المعتمرين للشيخ', before: on ? 'مفعّلة' : 'متوقفة', after: v ? 'مفعّلة' : 'متوقفة' }); s.askOn = v; changed(); publishTab(host); syncLive(); };
+  return el('section.card', {}, el('h3', {}, 'أسئلة المعتمرين للشيخ'),
+    el('p.small', {}, 'عند التفعيل يظهر للمعتمر داخل الغرفة زر «✋ سؤال للشيخ»: يكتب سؤاله ويختار «معتمر» أو «معتمرة» دون اسمه. يجدها الشيخ في زر «❓ الأسئلة» مقسّمة إلى المعتمرين والمعتمرات، وينسخ ما يريد إلى القروب. تُحذف الأسئلة تلقائياً بعد 3 أيام. يصل اختيارك فوراً.'),
+    el('div.seg', {},
+      el('button', { type: 'button', 'aria-pressed': String(on), onclick: () => set(true) }, 'مفعّلة'),
+      el('button', { type: 'button', 'aria-pressed': String(!on), onclick: () => set(false) }, 'متوقفة')));
+}
+
 function lockCard(host) {
   const s = A.pack.settings, on = Boolean(s.followLock);
   const set = v => { if (v === on) return; logChange({ where: 'الإعدادات', field: 'تصفح المعتمر أثناء العرض', before: on ? 'ممنوع' : 'مسموح', after: v ? 'ممنوع' : 'مسموح' }); s.followLock = v; changed(); publishTab(host); syncLive(); };

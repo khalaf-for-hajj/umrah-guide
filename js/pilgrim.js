@@ -12,7 +12,7 @@ import { registerSW, downloadLesson, isLessonCached } from './core/offline.js';
 import { enableDeterrents } from './core/deter.js';
 import { selfCreateAllowed, createRoomDialog } from './core/room-create.js';
 import { applyCachedLive, refreshLive } from './core/live-settings.js';
-import { sheikhTitle, applyPrefs, modal, footer, showTerms, askMarja, marjaChooser, seg, confirmBox } from './core/ui.js';
+import { sheikhTitle, applyPrefs, modal, footer, showTerms, creditsBlock, askMarja, marjaChooser, seg, confirmBox } from './core/ui.js';
 
 const S = {
   pack: null,
@@ -55,7 +55,7 @@ function shell() {
   ui.banners = el('div', { 'aria-live': 'polite' });
   ui.main = el('main', { id: 'main' });
   ui.nav = el('div');
-  ui.foot = footer(S.pack.settings, () => showTerms(S.pack.settings, false));
+  ui.foot = footer(S.pack.settings, () => showTerms(S.pack.settings, false), () => go('#/about'));
   ui.page = el('div.page', {}, ui.bar, ui.net, ui.banners, ui.main, ui.nav, ui.foot);
   ui.player = null;
   app.replaceChildren(ui.page);
@@ -115,6 +115,7 @@ function route() {
   if (view === 'ch') return viewChapter(a);
   if (view === 'search') return viewSearch();
   if (view === 'settings') return viewSettings();
+  if (view === 'about') return viewAbout();
   return viewHome();
 }
 
@@ -150,7 +151,8 @@ function viewHome() {
       el('p', {}, !S.live ? 'لم يبدأ العرض بعد.' : S.detached ? 'العرض جارٍ الآن، وأنت تتصفح وحدك. اضغط «تابِع الشيخ» للعودة إلى موضعه.' : 'العرض جارٍ الآن.'),
       el('div.row', {},
         el('button.btn.big.teal.grow', { type: 'button', onclick: backToSheikh, disabled: S.live ? null : true }, 'تابِع الشيخ'),
-        el('button.btn.danger', { type: 'button', onclick: async () => { if (await confirmBox('هل تريد مغادرة الغرفة؟')) leaveRoom(); } }, 'مغادرة')))
+        el('button.btn.danger', { type: 'button', onclick: async () => { if (await confirmBox('هل تريد مغادرة الغرفة؟')) leaveRoom(); } }, 'مغادرة')),
+      canAsk() ? el('button.btn.ghost.block.ask-btn', { type: 'button', style: { marginTop: '10px' }, onclick: askSheikh }, '✋ أرسل سؤالاً للشيخ') : null)
     : el('section.card.join', {},
       el('label', { for: 'room-code' }, 'رقم الغرفة'),
       code,
@@ -312,7 +314,7 @@ function playerBar() {
   const atStart = S.pos.no === 1 && S.pos.step === 0, atEnd = S.pos.no === list.length && S.pos.step >= total;
   const back = inRoom() && S.live && !following() && S.roomState?.ch;
   // لا يُعاد بناء الأزرار إلا إذا تغيّر ما فيها: إعادة بنائها مع كل حركة للشيخ قد تُضيّع لمسة المعتمر على الزر
-  const sig = JSON.stringify([ch.id, cur.slide.id, S.pos.no, S.pos.step, S.page?.page, S.page?.pages, Boolean(following()), Boolean(locked()), Boolean(back), explainOK(cur.slide), versionMismatch(), relayDown(), list.length]);
+  const sig = JSON.stringify([ch.id, cur.slide.id, S.pos.no, S.pos.step, S.page?.page, S.page?.pages, Boolean(following()), Boolean(locked()), Boolean(back), canAsk(), explainOK(cur.slide), versionMismatch(), relayDown(), list.length]);
   if (ui.player.dataset.sig === sig) return;
   ui.player.dataset.sig = sig;
   // الشريط العلوي: رجوع، العنوان والموضع، حالة المتابعة
@@ -326,6 +328,7 @@ function playerBar() {
   const extra = [
     explainOK(cur.slide) ? el('button.btn.teal', { type: 'button', onclick: () => showExplain(cur) }, '📖 شرح الشيخ') : null,
     back ? el('button.btn.teal', { type: 'button', onclick: backToSheikh }, '↩ موضع الشيخ') : null,
+    canAsk() ? el('button.btn.ghost.ask-btn', { type: 'button', onclick: askSheikh }, '✋ سؤال للشيخ') : null,
   ].filter(Boolean);
   ui.pnav.replaceChildren(
     extra.length ? el('div.pl-extra', {}, ...extra) : '',
@@ -552,6 +555,47 @@ function viewSearch() {
 }
 
 // ---------- الإعدادات ----------
+// ---------- سؤال للشيخ: يُرسل مكتوباً ومصنّفاً (معتمر / معتمرة) دون اسم ----------
+const canAsk = () => inRoom() && relayConfigured() && S.pack.settings.askOn !== false;
+async function askSheikh() {
+  let g = store.get('askGender', '');
+  const txt = el('textarea', { rows: 5, maxlength: 500, placeholder: 'اكتب سؤالك هنا…', 'aria-label': 'السؤال' });
+  const left = el('span.small.muted', {}, '٥٠٠ حرف كحد أعلى');
+  txt.addEventListener('input', () => { left.textContent = `${500 - txt.value.length} حرفاً متبقياً`; });
+  const msg = el('p.pending');
+  const gsel = seg([['m', 'معتمر'], ['f', 'معتمرة']], g, v => { g = v; store.set('askGender', v); }, 'السائل');
+  setTimeout(() => txt.focus(), 60);
+  await modal('سؤال إلى ' + sheikhTitle(S.room.sheikh), el('div', { style: { display: 'grid', gap: '10px' } },
+    el('p.small', {}, 'يصل سؤالك مكتوباً إلى الشيخ دون اسمك، ويجيب عن الأسئلة في المحاضرة أو في نهايتها.'),
+    el('div', {}, el('b.small', {}, 'السؤال من: '), gsel), txt, left, msg), [
+    { label: 'إرسال السؤال', onClick: async close => {
+      const t = txt.value.trim();
+      if (!g) { msg.textContent = 'اختر: معتمر أو معتمرة'; return; }
+      if (t.length < 3) { msg.textContent = 'اكتب سؤالك'; txt.focus(); return; }
+      msg.textContent = 'جارٍ الإرسال…';
+      try { await rpc('um_ask', { p_code: S.room.code, p_gender: g, p_text: t }); close(1); toast('✓ وصل سؤالك للشيخ', 3000); }
+      catch (e) { msg.textContent = e.message; }
+    } },
+    { label: 'إلغاء', value: 0, cls: 'ghost' },
+  ]);
+}
+
+function viewAbout() {
+  const st = S.pack.settings;
+  ui.main.replaceChildren(
+    el('img.hero-logo', { src: 'assets/img/logo-full.png', alt: st.org, style: { width: '150px', height: '150px' } }),
+    el('h2.page-title.center', {}, 'حول الدليل'),
+    el('section.card', { style: { display: 'grid', gap: '10px' } },
+      el('b', { style: { fontSize: '1.15em', color: 'var(--blue)' } }, st.appName),
+      el('span.muted', {}, st.org),
+      st.about ? el('div', {}, paras(st.about)) : null,
+      creditsBlock(st),
+      el('p.small.muted', {}, `نسخة الدرس: ${S.pack.version}`)),
+    el('section.card', { style: { display: 'grid', gap: '10px' } },
+      el('button.btn.ghost.block', { type: 'button', onclick: () => showTerms(st, false) }, 'شروط الاستخدام'),
+      el('button.btn.ghost.block', { type: 'button', onclick: () => go('#/') }, 'الرئيسية')));
+}
+
 function viewSettings() {
   const set = (k, v) => { store.set(k, v); applyPrefs(); };
   const prog = el('div.progress', { role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100 }, el('i'));
