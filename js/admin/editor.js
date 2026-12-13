@@ -378,7 +378,7 @@ function refreshPreview() {
     if (!loc) { pv.replaceChildren(); return; }
     const total = stepCount(loc.slide);
     const step = Math.min(sel.step ?? total, total);
-    const c = { viewer: sel.viewer, marja: sel.viewer === 'pilgrim' ? pilgrimMarja(A.pack.settings, sel.marja) : sel.marja, marjas: A.pack.settings.marjas, resolveMedia, dataSaver: true, explainDefault: A.pack.settings.explainFor };
+    const c = { editor: true, viewer: sel.viewer, marja: sel.viewer === 'pilgrim' ? pilgrimMarja(A.pack.settings, sel.marja) : sel.marja, marjas: A.pack.settings.marjas, resolveMedia, dataSaver: true, explainDefault: A.pack.settings.explainFor };
     let node;
     if (SHAPES[sel.shape]?.[1]) {
       // معاينة شاشة المعتمر كما هي على الجوال (الشريط العلوي + المنصة + أزرار التنقل) ثم تصغيرها لتناسب اللوحة

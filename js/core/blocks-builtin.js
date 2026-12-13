@@ -136,15 +136,12 @@ registerBlock('nass', {
     { key: 'review', label: 'الاعتماد', kind: 'review' },
   ],
   render(b, ctx) {
-    const ok = b.review?.status === 'reviewed';
     return el('div.blk.nass.k-' + (b.kind || 'hadith'), {},
       badge(b.badge),
       el('div.nass-tx', { lang: 'ar' }, paras(b.text)),
       renderSource(b.source),
-      el('div.tags', {},
-        ok ? el('span.chip.ok', {}, `دُقِّق ✓ ${b.review.by || ''} ${fmtDate(b.review.at)}`)
-          : el('span.chip.warn', {}, 'لم يُدقَّق'),
-        (!ok && b.autoTashkeel) ? el('span.chip.warn', {}, 'تشكيل آلي — يُراجَع') : null));
+      // حالة التدقيق لا تُعرض في الشريحة (تظهر في المحرر في إعداد الكتلة وقائمة الشرائح فقط)
+    );
   },
   searchText: b => b.text,
 });

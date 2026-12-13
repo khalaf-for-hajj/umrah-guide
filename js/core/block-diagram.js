@@ -1,7 +1,7 @@
 // كتلة «رسم متحرك»: مخطط الطواف ومخطط السعي، يكشفهما الشيخ مرحلةً مرحلة مع «التالي».
 // للشرح فقط (ليست عدّاداً شخصياً للمعتمر). أشكال مبسطة بلا ملامح.
 // كل ترتيب وعدد فيها من العرض: الطواف يبدأ بالحجر الأسود وينتهي به، والكعبة عن يسار الطائف، حول حِجر إسماعيل، سبعة أشواط؛
-// والسعي يبدأ بالصفا ويختم الشوط الأول بالمروة، سبعة أشواط يُختم السابع بالمروة.
+// والسعي يبدأ من الصفا القديم ويختم الشوط الأول بالمروة، سبعة أشواط يُختم السابع بالمروة.
 // العبارات تحت الرسم تُكتب من المحرر (منقولة من نصوص العرض)، ويبقى الرسم «مسودة» حتى يعتمده الشيخ.
 import { registerBlock } from './blocks.js';
 import { el, paras } from './dom.js';
@@ -110,47 +110,41 @@ function tawaf(stage, anim) {
 }
 
 // ---------------------------------------------------------------- السعي
-// الصفا في الأسفل والمروة في الأعلى. مساران: الذهاب من الصفا إلى المروة (يمين) والإياب من المروة إلى الصفا (يسار)؛
-// الذهاب شوط والإياب شوط، فالأشواط الفردية ذهاب والزوجية إياب، ويُختم بالمروة. العدّاد أسفل الرسم.
-const SY = { top: 96, bottom: 348, greenA: 210, greenB: 254, go: 244, back: 156 };
+// الصفا في الأسفل والمروة في الأعلى. المسار الأيسر هو المسعى القديم (الإياب: خط مستقيم من المروة إلى الصفا)،
+// والأيمن الذهاب. الشوط الفردي يبدأ من بداية الصفا القديم ويلتفّ يساراً إلى الذهاب، ويصعد إلى المروة،
+// ثم يلتفّ يساراً حتى المروة القديمة. الشوط الزوجي خط مستقيم في المسعى القديم. يُختم السابع بالمروة.
+const SY = { top: 92, bottom: 366, greenA: 210, greenB: 254, go: 244, old: 156, safa: 388, marwa: 58 };
 const up = lap => lap % 2 === 1; // الأشواط الفردية من الصفا إلى المروة
-const laneX = lap => (up(lap) ? SY.go : SY.back);
-// كل شوط يصل إلى الجبل ويلتفّ عنده، وينتهي ببداية المسار الآخر؛ الشوط الأول يبدأ من أسفل الصفا،
-// والسابع ينتهي بالالتفاف عند المروة فيظهر أنه أكمل الشوط.
-const SAFA_START = [200, 372], TURN = 34, OVER = 14;
+const SAFA_START = [SY.old, SY.safa];
 function lapPath(lap) {
-  const { top: T0, bottom: B0, go, back } = SY;
-  if (up(lap)) {
-    const start = lap === 1 ? `M ${SAFA_START[0]} ${SAFA_START[1]} C ${SAFA_START[0]} ${B0 + 8} ${go} ${B0 + 14} ${go} ${B0}` : `M ${go} ${B0 - OVER}`;
-    return `${start} L ${go} ${T0} C ${go} ${T0 - TURN} ${back} ${T0 - TURN} ${back} ${T0} L ${back} ${T0 + OVER}`;
-  }
-  return `M ${back} ${T0 + OVER} L ${back} ${B0} C ${back} ${B0 + TURN} ${go} ${B0 + TURN} ${go} ${B0} L ${go} ${B0 - OVER}`;
+  const { go, old, top, bottom, safa, marwa } = SY;
+  if (up(lap)) return `M ${old} ${safa} C ${old} 410 ${go} 410 ${go} ${bottom} L ${go} ${top} C ${go} 48 ${old} 38 ${old} ${marwa}`;
+  return `M ${old} ${marwa} L ${old} ${safa}`;
 }
-const lapEnd = lap => (up(lap) ? [SY.back, SY.top + OVER, 90] : [SY.go, SY.bottom - OVER, -90]);
+const lapEnd = lap => (up(lap) ? [SY.old, SY.marwa, 90] : [SY.old, SY.safa, 90]);
 
 function sai(stage, anim) {
   const id = DIAGRAM_STAGES.sai[stage]?.[0] || 'map';
   const lap = id.startsWith('lap') ? Number(id.slice(3)) : 0;
-  const svg = s('svg', { viewBox: '0 0 400 470', class: 'dg-svg', role: 'img', 'aria-label': 'مخطط السعي بين الصفا والمروة: ذهاب وإياب' });
+  const svg = s('svg', { viewBox: '0 0 400 470', class: 'dg-svg', role: 'img', 'aria-label': 'مخطط السعي بين الصفا والمروة' });
   svg.append(
     s('rect', { x: 96, y: 62, width: 208, height: 320, rx: 14, class: 'dg-floor' }),
     s('rect', { x: 96, y: SY.greenA, width: 208, height: SY.greenB - SY.greenA, class: 'dg-green' + (id === 'green' ? ' hl' : '') }),
     s('line', { x1: 96, y1: SY.greenA, x2: 304, y2: SY.greenA, class: 'dg-greenline' }),
     s('line', { x1: 96, y1: SY.greenB, x2: 304, y2: SY.greenB, class: 'dg-greenline' }),
-    s('line', { x1: 200, y1: 70, x2: 200, y2: 374, class: 'dg-divider' }),
     // الجبلان
-    s('path', { d: 'M 108 62 Q 200 -22 292 62 Z', class: 'dg-hill' + (id === 'lap7' ? ' hl' : '') }),
-    s('path', { d: 'M 108 382 Q 200 466 292 382 Z', class: 'dg-hill' + (id === 'start' ? ' hl' : '') }),
-    label(200, 40, 'المروة', 'on-dark big'),
-    label(200, 404, 'الصفا', 'on-dark big'),
+    s('path', { d: 'M 104 62 Q 200 -26 296 62 Z', class: 'dg-hill' + (id === 'lap7' ? ' hl' : '') }),
+    s('path', { d: 'M 104 382 Q 200 470 296 382 Z', class: 'dg-hill' + (id === 'start' ? ' hl' : '') }),
+    label(350, 40, 'المروة', 'big strong' + (id === 'lap7' ? ' hl' : '')),
+    label(350, 408, 'الصفا', 'big strong' + (id === 'start' ? ' hl' : '')),
     label(52, (SY.greenA + SY.greenB) / 2 - 11, 'الضوء', 'small' + (id === 'green' ? ' strong' : '')),
     label(52, (SY.greenA + SY.greenB) / 2 + 11, 'الأخضر', 'small' + (id === 'green' ? ' strong' : '')),
-    // اسما المسارين واتجاههما
     label(350, 140, 'ذهاب ↑', 'small strong'), label(350, 300, 'الأشواط', 'tiny'), label(350, 320, '١، ٣، ٥، ٧', 'small strong'),
-    label(52, 140, 'إياب ↓', 'small strong'), label(52, 300, 'الأشواط', 'tiny'), label(52, 320, '٢، ٤، ٦', 'small strong'));
-  // المساران دائماً ظاهران خفيفين، مع أسهم الاتجاه
-  for (const [x, u] of [[SY.go, true], [SY.back, false]]) {
-    svg.append(s('line', { x1: x, y1: SY.bottom, x2: x, y2: SY.top, class: 'dg-guide' }));
+    label(52, 140, 'إياب ↓', 'small strong'), label(52, 162, 'المسعى القديم', 'tiny'), label(52, 300, 'الأشواط', 'tiny'), label(52, 320, '٢، ٤، ٦', 'small strong'));
+  // المساران ظاهران خفيفين مع أسهم الاتجاه
+  svg.append(s('line', { x1: SY.go, y1: SY.bottom, x2: SY.go, y2: SY.top, class: 'dg-guide' }),
+    s('line', { x1: SY.old, y1: SY.safa, x2: SY.old, y2: SY.marwa, class: 'dg-guide' }));
+  for (const [x, u] of [[SY.go, true], [SY.old, false]]) {
     for (const y of [140, 300]) svg.append(s('path', { d: 'M -5 -6 L 5 0 L -5 6', class: 'dg-chev', transform: `translate(${x + (u ? 18 : -18)} ${y}) rotate(${u ? -90 : 90})` }));
   }
   for (let i = 1; i <= lap; i++) {
@@ -163,19 +157,19 @@ function sai(stage, anim) {
     if (i === lap && anim) g.classList.add('wait');
     svg.append(g);
   }
-  // نقطة البدء عند الصفا
-  if (id === 'start' || lap) svg.append(s('circle', { cx: SAFA_START[0], cy: SAFA_START[1], r: 5, class: 'dg-startpt' }));
+  // بداية الصفا القديم
+  if (id === 'start' || lap) svg.append(s('circle', { cx: SAFA_START[0], cy: SAFA_START[1], r: 6, class: 'dg-startpt' }));
   let w = null;
   if (id === 'start' || lap) {
     w = walker();
     if (lap) { const [x, y, d] = lapEnd(lap); place(w, x, y, d); }
-    else place(w, SAFA_START[0], SAFA_START[1], -90);
+    else place(w, SAFA_START[0], SAFA_START[1], 90);
     svg.append(w);
   }
   const play = anim && lap ? () => {
     const path = svg.querySelector('.dg-ring.cur'), badge = svg.querySelector('.dg-num.wait');
     const len = path.getTotalLength();
-    return { dur: 3000, frame: t => {
+    return { dur: up(lap) ? 3400 : 2400, frame: t => {
       const p = path.getPointAtLength(len * ease(t));
       const q = path.getPointAtLength(Math.min(len, len * ease(t) + 1));
       const deg = Math.atan2(q.y - p.y, q.x - p.x) * 180 / Math.PI;
