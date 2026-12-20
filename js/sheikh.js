@@ -159,7 +159,7 @@ async function startSession() {
     S.room = r; S.manual = false; store.set('sh.room', r);
     T.start(r.session);
     if (S.pos && findChapter(S.pack, S.pos.ch) && store.get('sh.posSession') === r.session) { presenter(); publishSoon(true); }
-    else { store.set('sh.posSession', r.session); chooseChapter(); }
+    else { store.set('sh.posSession', r.session); S.broadcast = true; store.set('sh.broadcast', true); chooseChapter(); }
   } catch (e) {
     if (e.network) { toast('لا يوجد اتصال — يمكنك العرض بالوضع اليدوي'); startManual(); }
     else viewLogin(e.message);
@@ -196,7 +196,7 @@ async function openChapter(chId) {
     { label: 'من بداية الباب', value: 0 },
     { label: `من حيث توقفت (شريحة ${prev.no})`, value: 1, cls: 'ghost' },
   ]);
-  S.pos = from === 1 ? prev : { ch: chId, no: 1, step: 0 };
+  S.pos = from === 1 ? prev : { ch: chId, no: 1, step: 0, anchor: 0 };
   S.ranges = null;
   presenter();
   publishSoon(true);
@@ -204,8 +204,8 @@ async function openChapter(chId) {
 
 // القفز إلى شريحة (من البحث أو قائمة الشرائح)
 function goTo(chId, no) {
-  if (chId !== S.pos.ch) { S.pos = { ch: chId, no, step: 0 }; S.ranges = null; presenter(); }
-  else { S.pos.no = no; S.pos.step = 0; S.ranges = null; draw(); }
+  if (chId !== S.pos.ch) { S.pos = { ch: chId, no, step: 0, anchor: 0 }; S.ranges = null; presenter(); }
+  else { S.pos.no = no; S.pos.step = 0; S.pos.anchor = 0; S.ranges = null; draw(); }
   publishSoon(true);
 }
 const sheikhChapters = () => S.pack.chapters.filter(c => c.status !== 'soon' && flatSlides(c).length);
@@ -218,7 +218,6 @@ function presenter() {
   const live = S.room?.live && !S.manual;
   ui.code = live ? el('button.codechip', { type: 'button', title: 'اعرض رقم الغرفة بخط ضخم', onclick: showCode }, '# ' + S.room.code) : el('span.stat.bad', {}, 'الوضع اليدوي');
   ui.stat = el('span.stat');
-  ui.bcast = el('button.btn', { type: 'button', onclick: toggleBroadcast });
   ui.hide = el('button.btn.ghost', { type: 'button', onclick: toggleHidden });
   if (S.lock == null) {
     const saved = store.get('sh.lock');
@@ -232,7 +231,7 @@ function presenter() {
   ui.next = el('button.btn', { type: 'button', onclick: () => move(1) }, 'التالي ◀');
   ui.pick = el('button.btn.ghost.sh-pick', { type: 'button', onclick: doPicker, title: 'قائمة الشرائح', 'aria-label': 'قائمة الشرائح' }, '📑');
   ui.viewers = el('span.stat.viewers', { title: 'عدد الجوالات المتابعة الآن' });
-  ui.jump = el('select', { 'aria-label': 'القفز إلى قسم', onchange: e => { const n = Number(e.target.value); if (n) { S.pos.no = n; S.pos.step = 0; draw(); publishSoon(); } } });
+  ui.jump = el('select', { 'aria-label': 'القفز إلى قسم', onchange: e => { const n = Number(e.target.value); if (n) { S.pos.no = n; S.pos.step = 0; S.pos.anchor = 0; S.ranges = null; draw(); publishSoon(); } } });
   ui.go = el('input', { type: 'text', inputmode: 'numeric', placeholder: 'رقم', style: { width: '90px', minHeight: '48px', textAlign: 'center', border: '2px solid var(--gold)', borderRadius: '12px', fontSize: '1.1em' } });
   ui.notes = el('div.notes');
   ui.timer = el('div.timer');
@@ -245,7 +244,8 @@ function presenter() {
       el('img.mark', { src: 'assets/img/logo-mark.jpg', alt: '', style: { width: '40px', height: '40px', borderRadius: '8px', background: '#fff' } }),
       ui.code, live ? ui.viewers : null, ui.stat, el('span.grow'),
       el('button.btn.ghost.wide-only', { type: 'button', onclick: doSearch, title: 'بحث في الشرائح (/)', 'aria-label': 'بحث' }, '🔍 بحث'),
-      live ? ui.bcast : null, live ? el('span.wide-only', {}, ui.hide) : null, live ? el('span.wide-only', {}, ui.lock) : null,
+      live ? el('span.wide-only', {}, ui.hide) : null, live ? el('span.wide-only', {}, ui.lock) : null,
+      el('button.btn.ghost.wide-only', { type: 'button', onclick: () => phoneMenu(live, exit) }, '⚙ الإعدادات'),
       el('button.btn.ghost.wide-only', { type: 'button', onclick: chooseChapter }, 'الأبواب'),
       live ? el('button.btn.danger.wide-only', { type: 'button', onclick: endSession }, 'إنهاء العرض')
         : el('button.btn.ghost.wide-only', { type: 'button', onclick: exit }, 'خروج'),
@@ -259,7 +259,7 @@ function presenter() {
         el('section.card', {}, el('h3', {}, 'الوقت'), ui.timer),
         el('section.card.jump', {}, el('h3', {}, ch.title), ui.jump,
           el('div.row', { style: { marginTop: '8px' } }, el('span', {}, 'اذهب إلى شريحة:'), ui.go,
-            el('button.btn', { type: 'button', onclick: () => { const n = parseInt(toLatinDigits(ui.go.value), 10); if (n >= 1 && n <= flatSlides(ch).length) { S.pos.no = n; S.pos.step = 0; draw(); publishSoon(); } else toast('رقم غير موجود'); } }, 'اذهب'))),
+            el('button.btn', { type: 'button', onclick: () => { const n = parseInt(toLatinDigits(ui.go.value), 10); if (n >= 1 && n <= flatSlides(ch).length) { S.pos.no = n; S.pos.step = 0; S.pos.anchor = 0; S.ranges = null; draw(); publishSoon(); } else toast('رقم غير موجود'); } }, 'اذهب'))),
         el('section.card', {}, el('h3', {}, 'ملاحظات للشيخ'), ui.notes))),
   );
   scrollTo(0, 0);
@@ -287,6 +287,7 @@ function phoneMenu(live, exit) {
     item('الأبواب', chooseChapter),
     live ? item(S.hidden ? 'إظهار الشاشة للمعتمرين' : 'إخفاء الشاشة مؤقتاً', toggleHidden) : null,
     live ? item(S.lock ? '🔓 اسمح للمعتمرين بالتصفح' : '⛔ امنع المعتمرين من التصفح', toggleLock) : null,
+    live ? item(S.broadcast ? '🔒 إيقاف البث مؤقتاً (تصفح خاص)' : '📡 تشغيل البث للمعتمرين', askBroadcast, S.broadcast ? 'ghost' : 'teal') : null,
     live ? item('رقم الغرفة بخط كبير', showCode) : null,
     item('الوقت والقفز إلى قسم', () => ui.side.scrollIntoView({ behavior: 'smooth' })),
     live ? item('إنهاء العرض', endSession, 'danger') : item('خروج', exit, 'danger')), [{ label: 'إغلاق', value: 0, cls: 'ghost' }]);
@@ -333,7 +334,8 @@ function draw(animateFrom = null) {
   let r = drawStage(ui.stage, cur.slide, ctx(), opt());
   S.ranges = r?.ranges || null;
   // عرض الشريحة كاملة: الموضع يكون نهاية صفحة (أول صفحة عند الدخول للشريحة)
-  const stops = navStops(cur.slide, S.pack.settings, S.ranges), snapped = snapStep(stops, S.pos.step);
+  // الموضع يُحسب من «بداية الصفحة» (anchor) لا من نهايتها: إذا تغيّر التقسيم بعد تحميل الصور لا تُتخطّى الصفحة الأولى
+  const stops = navStops(cur.slide, S.pack.settings, S.ranges), snapped = snapStep(stops, S.pos.anchor ?? S.pos.step);
   if (snapped !== S.pos.step) { S.pos.step = snapped; store.set('sh.pos', S.pos); r = drawStage(ui.stage, cur.slide, ctx(), opt()); }
   if (S.hidden) ui.stage.prepend(el('div.slide-hidden-note', {}, 'الشاشة مخفية عند المعتمرين'));
   posLine();
@@ -380,18 +382,23 @@ function move(dir) {
   const si = Math.max(0, stops.indexOf(snapStep(stops, S.pos.step)));
   let anim = null;
   if (dir > 0) {
-    if (si < stops.length - 1) { anim = fullReveal(S.pack.settings, slide) ? null : S.pos.step; S.pos.step = stops[si + 1]; }
-    else if (S.pos.no < list.length) { S.pos.no++; S.pos.step = 0; S.ranges = null; }
+    if (si < stops.length - 1) { anim = fullReveal(S.pack.settings, slide) ? null : S.pos.step; S.pos.anchor = stops[si] + 1; S.pos.step = stops[si + 1]; }
+    else if (S.pos.no < list.length) { S.pos.no++; S.pos.step = 0; S.pos.anchor = 0; S.ranges = null; }
     else return;
   } else {
-    if (si > 0) S.pos.step = stops[si - 1];
-    else if (S.pos.no > 1) { S.pos.no--; S.pos.step = stepCount(list[S.pos.no - 1].slide); S.ranges = null; }
+    if (si > 0) { S.pos.anchor = si > 1 ? stops[si - 2] + 1 : 0; S.pos.step = stops[si - 1]; }
+    else if (S.pos.no > 1) { S.pos.no--; S.pos.step = stepCount(list[S.pos.no - 1].slide); S.pos.anchor = S.pos.step; S.ranges = null; }
     else return;
   }
   draw(anim);
   publishSoon();
 }
 
+// إيقاف البث يحتاج تأكيداً (حتى لا يوقفه الشيخ بلمسة خطأ)، وتشغيله مباشر
+async function askBroadcast() {
+  if (S.broadcast && !(await confirmBox('إيقاف البث؟ لن تتحرك شاشات المعتمرين معك حتى تعيد تشغيله. استعمله فقط إذا أردت التنقل بين الشرائح دون أن يراك المعتمرون.', 'نعم، أوقف البث', 'تراجع'))) return;
+  toggleBroadcast();
+}
 function toggleBroadcast() {
   S.broadcast = !S.broadcast;
   store.set('sh.broadcast', S.broadcast);
@@ -406,8 +413,6 @@ function toggleLock() { S.lock = !S.lock; saveLock(); status(); publishSoon(true
 
 function status() {
   if (!ui.stat) return;
-  ui.bcast.textContent = S.broadcast ? '📡 بث' : '🔒 تصفح خاص';
-  ui.bcast.className = 'btn' + (S.broadcast ? ' teal' : ' blue');
   ui.hide.textContent = S.hidden ? 'إظهار الشاشة' : 'إخفاء الشاشة مؤقتاً';
   if (ui.lock) { ui.lock.textContent = S.lock ? '⛔ التصفح ممنوع' : '👆 التصفح مسموح'; ui.lock.className = 'btn' + (S.lock ? ' danger' : ' ghost'); }
   let cls = 'stat', txt;
@@ -417,8 +422,11 @@ function status() {
   else if (S.pubState === 'sending') txt = 'يُرسل…';
   else txt = 'وصل للمعتمرين ✓';
   ui.stat.className = cls; ui.stat.textContent = txt;
-  ui.banner.replaceChildren(S.room?.live && !S.manual && S.pubState === 'fail'
-    ? el('div.banner', {}, 'المتابعة التلقائية غير متاحة الآن (ضعف الشبكة). أعلن رقم الشريحة والخطوة بصوتك، وسيُعاد الإرسال تلقائياً.') : '');
+  const live = S.room?.live && !S.manual;
+  ui.banner.replaceChildren(
+    live && !S.broadcast ? el('div.banner.bc-off', {}, '🔒 البث متوقف: شاشات المعتمرين لا تتحرك معك. ',
+      el('button.btn.teal', { type: 'button', onclick: toggleBroadcast }, '📡 تشغيل البث')) : '',
+    live && S.pubState === 'fail' ? el('div.banner', {}, 'المتابعة التلقائية غير متاحة الآن (ضعف الشبكة). أعلن رقم الشريحة بصوتك، وسيُعاد الإرسال تلقائياً.') : '');
 }
 
 // عرض الوقت: الباب والقسم الحاليان مقارنةً بالوقت المحدد
@@ -439,7 +447,8 @@ function timerView() {
 function currentState() {
   const list = flatSlides(findChapter(S.pack, S.pos.ch));
   const cur = list[S.pos.no - 1];
-  return { pv: S.pack.version, ch: S.pos.ch, s: cur.slide.id, n: S.pos.no, k: S.pos.step, m: S.hidden ? (S.lock ? 'hidelock' : 'hide') : (S.lock ? 'lock' : 'show') };
+  const k = fullReveal(S.pack.settings, cur.slide) ? (S.pos.anchor ?? 0) : S.pos.step;
+  return { pv: S.pack.version, ch: S.pos.ch, s: cur.slide.id, n: S.pos.no, k, m: S.hidden ? (S.lock ? 'hidelock' : 'hide') : (S.lock ? 'lock' : 'show') };
 }
 
 function publishSoon(now = false) {

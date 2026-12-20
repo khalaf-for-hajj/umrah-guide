@@ -1,6 +1,6 @@
 // عامل الخدمة: يخزّن واجهة التطبيق والدرس ليعمل بلا إنترنت
 // غيّر SHELL_VERSION عند تحديث ملفات الواجهة
-const SHELL_VERSION = 'v22-2026-12-20';
+const SHELL_VERSION = 'v23-2026-12-21';
 const SHELL = 'um-shell-' + SHELL_VERSION;
 const CONTENT = 'um-content';
 

@@ -233,7 +233,7 @@ function slideLabel(s) {
 function openSlide(chId, no, step, byUser = true) {
   if (byUser && locked()) return lockedBounce();
   if (byUser && following()) S.detached = true;
-  S.pos = { ch: chId, no, step };
+  S.pos = { ch: chId, no, step, anchor: step };
   const h = `#/v/${chId}/${no}`;
   if (location.hash !== h) { S._internalNav = true; location.hash = h; } else drawSlide();
 }
@@ -242,7 +242,7 @@ function viewSlide(chId, no) {
   if (S._internalNav) S._internalNav = false;
   else if (locked()) return lockedBounce();
   else if (following()) S.detached = true; // تنقّل يدوي (رابط/رجوع) داخل الغرفة
-  if (!S.pos || S.pos.ch !== chId || S.pos.no !== no) S.pos = { ch: chId, no, step: 0 };
+  if (!S.pos || S.pos.ch !== chId || S.pos.no !== no) S.pos = { ch: chId, no, step: 0, anchor: 0 };
   drawSlide();
 }
 
@@ -264,7 +264,7 @@ function drawSlide(animateFrom = null) {
   let r = drawStage(ui.stage, cur.slide, ctx(), opt());
   // عرض الشريحة كاملة: الموضع نهاية الصفحة الحالية من تقسيم هذا الجوال
   S.ranges = r?.ranges || null;
-  const snapped = snapStep(navStops(cur.slide, S.pack.settings, S.ranges), S.pos.step);
+  const snapped = snapStep(navStops(cur.slide, S.pack.settings, S.ranges), S.pos.anchor ?? S.pos.step);
   if (snapped !== S.pos.step) { S.pos.step = snapped; r = drawStage(ui.stage, cur.slide, ctx(), opt()); }
   S.page = r?.pages > 1 ? r : null;
   playerBar();
@@ -339,7 +339,10 @@ function playerBar() {
   ].filter(Boolean);
   ui.pnav.replaceChildren(
     extra.length ? el('div.pl-extra', {}, ...extra) : '',
-    locked() ? el('div.pl-locked', { role: 'status' }, '👂 الشيخ يتحكم بالعرض الآن، تابع معه') :
+    locked() ? (S.page && full ? el('div.pl-main', {},
+      el('button.btn.ghost', { type: 'button', onclick: () => step(-1), disabled: si <= 0 ? true : null }, '▶ الصفحة السابقة'),
+      el('button.btn', { type: 'button', onclick: () => step(1), disabled: si >= stops.length - 1 ? true : null }, 'الصفحة التالية ◀'))
+      : el('div.pl-locked', { role: 'status' }, '👂 الشيخ يتحكم بالعرض الآن، تابع معه')) :
     el('div.pl-main', {},
       el('button.btn.ghost', { type: 'button', onclick: () => step(-1), disabled: atStart ? true : null, 'aria-label': 'السابق' }, '▶ السابق'),
       el('button.btn', { type: 'button', onclick: () => step(1), disabled: atEnd ? true : null, 'aria-label': 'التالي' }, 'التالي ◀')));
@@ -356,19 +359,27 @@ function showExplain(cur) {
 }
 
 function step(dir) {
+  const { ch, list, cur } = current();
+  const full = fullReveal(S.pack.settings, cur.slide);
+  const stops = viewMode() === 'list' ? (full ? [stepCount(cur.slide)] : navStops(cur.slide, { revealMode: 'steps' })) : navStops(cur.slide, S.pack.settings, S.ranges);
+  const si = Math.max(0, stops.indexOf(snapStep(stops, S.pos.step)));
+  const inSlide = dir > 0 ? si < stops.length - 1 : si > 0;
+  // صفحات الشريحة نفسها (عرض الشريحة كاملة على جوال صغير): يقلّبها المعتمر وهو يتابع الشيخ، حتى مع منع التصفح
+  if (full && inSlide) {
+    if (dir > 0) { S.pos.anchor = stops[si] + 1; S.pos.step = stops[si + 1]; }
+    else { S.pos.anchor = si > 1 ? stops[si - 2] + 1 : 0; S.pos.step = stops[si - 1]; }
+    return drawSlide();
+  }
   if (locked()) return lockedBounce();
   if (following()) S.detached = true;
-  const { ch, list, cur } = current();
-  const stops = viewMode() === 'list' ? (fullReveal(S.pack.settings, cur.slide) ? [stepCount(cur.slide)] : navStops(cur.slide, { revealMode: 'steps' })) : navStops(cur.slide, S.pack.settings, S.ranges);
-  const si = Math.max(0, stops.indexOf(snapStep(stops, S.pos.step)));
   if (dir > 0) {
-    if (si < stops.length - 1) { const from = S.pos.step; S.pos.step = stops[si + 1]; return drawSlide(fullReveal(S.pack.settings, cur.slide) ? null : from); }
+    if (inSlide) { const from = S.pos.step; S.pos.step = stops[si + 1]; S.pos.anchor = S.pos.step; return drawSlide(from); }
     let n = S.pos.no + 1;
     while (n <= list.length && !visibleFor(list[n - 1].slide)) n++;
     if (n > list.length) return;
     return openSlide(ch.id, n, 0);
   }
-  if (si > 0) { S.pos.step = stops[si - 1]; return drawSlide(); }
+  if (inSlide) { S.pos.step = stops[si - 1]; S.pos.anchor = S.pos.step; return drawSlide(); }
   let n = S.pos.no - 1;
   while (n >= 1 && !visibleFor(list[n - 1].slide)) n--;
   if (n < 1) return;
@@ -458,7 +469,7 @@ function applyRoomState(force = false) {
   const no = idx + 1;
   const same = S.pos && S.pos.ch === ch.id && S.pos.no === no && location.hash.startsWith('#/v/');
   const prevStep = S.pos?.step ?? 0;
-  S.pos = { ch: ch.id, no, step: st.k || 0 };
+  S.pos = { ch: ch.id, no, step: st.k || 0, anchor: st.k || 0 };
   if (same) drawSlide(st.k > prevStep ? prevStep : null);
   else openSlide(ch.id, no, st.k || 0, false);
 }
@@ -552,7 +563,7 @@ function viewSearch() {
     const re = hlRegex(toks);
     results.replaceChildren(
       el('p.small', {}, hits.length ? `${hits.length} نتيجة` : 'لا توجد نتائج. جرّب كلمة أخرى.'),
-      ...hits.slice(0, 60).map(e => el('button.result', { type: 'button', onclick: () => { if (following()) S.detached = true; openSlide(e.ch.id, e.x.no, stepCount(e.x.slide)); } },
+      ...hits.slice(0, 60).map(e => el('button.result', { type: 'button', onclick: () => { if (following()) S.detached = true; openSlide(e.ch.id, e.x.no, fullReveal(S.pack.settings, e.x.slide) ? 0 : stepCount(e.x.slide)); } },
         el('div.r-where', {}, `${e.ch.title} — ${e.x.section.title} — شريحة ${e.x.no}`),
         el('div.r-text', {}, highlight(e.text.replace(/\n/g, ' ').slice(0, 220), re)))));
   };
