@@ -577,3 +577,18 @@ button, a, [role="button"] { touch-action: manipulation; }
 .dg-leader { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 2 3; opacity: .6; }
 .dg-divider { stroke: var(--line); stroke-width: 2; stroke-dasharray: 3 6; }
 .dg-startpt { fill: var(--gold); stroke: #fff; stroke-width: 2.5; }
+/* تنقّل الشيخ السريع: قائمة الشرائح والبحث */
+.sp-list { display: grid; gap: 6px; max-height: 62vh; overflow-y: auto; }
+.sp-sec { display: grid; gap: 6px; margin-bottom: 8px; }
+.sp-h { font-weight: 800; color: var(--gold); position: sticky; top: 0; background: var(--card); padding: 4px 0; z-index: 1; }
+.sp-item { display: flex; gap: 10px; align-items: flex-start; text-align: start; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); font: inherit; cursor: pointer; }
+.sp-item:hover, .sp-item:focus-visible { border-color: var(--gold); }
+.sp-item.cur { border: 2px solid var(--teal); background: var(--teal-soft); }
+.sp-no { flex: none; min-width: 2em; height: 2em; display: grid; place-items: center; border-radius: 99px; background: var(--gold); color: #fff; font-weight: 800; }
+.sp-t { flex: 1; line-height: 1.6; }
+.sh-pick { min-width: 56px; font-size: 1.2em; }
+.stat.viewers { font-weight: 800; }
+body.sh-phone .sh-top .stat.viewers { flex: none; overflow: visible; }
+body.sh-phone .sh-pick { min-width: 50px; padding-inline: .3em; }
+body.sh-phone .q-lbl { display: none; }
+body.sh-phone .sh-top { max-width: 100vw; overflow: hidden; }

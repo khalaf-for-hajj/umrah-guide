@@ -121,7 +121,7 @@ export async function sheikhsTab(host) {
             el('td', {}, i + 1), el('td', {}, s, r.self_made ? el('div.small', { style: { color: 'var(--teal)' } }, 'أنشأها الشيخ') : null), el('td', {}, b),
             el('td', {}, el('b', { dir: 'ltr', style: { fontSize: '1.2em' } }, r.code)),
             el('td', {}, pin, ' ', el('button.tool', { type: 'button', onclick: () => { shown = !shown; pin.textContent = shown ? r.pin : '••••••'; } }, '👁')),
-            el('td', {}, !r.active ? 'معطّلة' : r.live ? `🟢 يعرض${r.state?.n ? ' — شريحة ' + r.state.n : ''}` : '—'),
+            el('td', {}, !r.active ? 'معطّلة' : r.live ? `🟢 يعرض${r.state?.n ? ' — شريحة ' + r.state.n : ''}${r.viewers ? ' · 👥 ' + r.viewers : ''}` : '—'),
             el('td', {}, el('div.row', {},
               el('button.tool', { type: 'button', onclick: async () => { await call('um_admin_update_room', { p_code: r.code, p_sheikh: s.value, p_bus: b.value, p_active: r.active }); toast('حُفظ'); render(); } }, 'حفظ'),
               el('button.tool', { type: 'button', onclick: async () => { if (await confirmBox(`رقم سري جديد لغرفة ${r.code}؟ يبطل القديم فوراً، فاطبع بطاقته من جديد.`)) { await call('um_admin_regen_pin', { p_code: r.code }); render(); } } }, 'رقم سري جديد'),
@@ -185,7 +185,7 @@ async function readSheet(file) {
 }
 
 function template() {
-  const ws = XLSX.utils.aoa_to_sheet([['اسم الشيخ', 'الباص'], ['الشيخ حسن الهودار', 'الباص 1'], ['الشيخ …', 'الباص 2']]);
+  const ws = XLSX.utils.aoa_to_sheet([['اسم الشيخ', 'الباص'], ['اسم الشيخ الأول', 'الباص 1'], ['اسم الشيخ الثاني', 'الباص 2']]);
   ws['!cols'] = [{ wch: 30 }, { wch: 14 }];
   const wb = XLSX.utils.book_new();
   wb.Workbook = { Views: [{ RTL: true }] };

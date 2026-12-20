@@ -26,7 +26,7 @@ export function createQuestions(auth) {
 
   function paintOne(b) {
     const n = fresh(), all = Q.items.filter(q => !q.done).length;
-    b.replaceChildren('❓ الأسئلة', all ? el('span.q-count' + (n ? '.new' : ''), { 'aria-label': `${all} سؤالاً` }, arNum(n || all)) : '');
+    b.replaceChildren('❓', el('span.q-lbl', {}, ' الأسئلة'), all ? el('span.q-count' + (n ? '.new' : ''), { 'aria-label': `${all} سؤالاً` }, arNum(n || all)) : '');
     b.classList.toggle('has-new', n > 0);
   }
   function paintButtons() {

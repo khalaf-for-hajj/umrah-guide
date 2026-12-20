@@ -33,6 +33,8 @@ export const DEFAULT_SETTINGS = {
   bookTitle: 'كتاب الشيخ',
   // منع المعتمر من التصفح أثناء عرض الشيخ (الحالة الابتدائية؛ ويغيّرها الشيخ من شاشته)
   followLock: true,
+  // طريقة عرض الشريحة: full = تظهر كاملة (والرسوم المتحركة مرحلةً مرحلة)، steps = تُكشف سطراً سطراً
+  revealMode: 'full',
   // زر «كتاب الشيخ» في شاشة الشيخ (الكتاب متاح للمشرف دائماً من المحرر)
   bookForSheikh: false,
   // زر «اسأل الشيخ» للمعتمر داخل الغرفة
@@ -162,6 +164,20 @@ export function stepCount(slide) {
   });
   return n;
 }
+
+export const hasDiagram = slide => (slide?.steps || []).some(st => (st.blocks || []).some(b => b.type === 'diagram'));
+/** هل تظهر الشريحة كاملة دفعة واحدة؟ (الرسوم المتحركة تبقى مرحلةً مرحلة) */
+export const fullReveal = (settings, slide) => (settings?.revealMode || 'full') === 'full' && !hasDiagram(slide);
+/**
+ * مواضع التوقف في الشريحة عند «التالي»: كل الخطوات، أو نهاية كل صفحة إذا ظهرت الشريحة كاملة.
+ * ranges: صفحات المنصة [[من، إلى]…] كما قسّمتها لهذه الشاشة (إن وُجدت)
+ */
+export function navStops(slide, settings, ranges) {
+  const total = stepCount(slide);
+  if (!fullReveal(settings, slide)) return Array.from({ length: total + 1 }, (_, i) => i);
+  return ranges?.length ? ranges.map(r => r[1]) : [total];
+}
+export const snapStep = (stops, step) => stops.find(x => x >= step) ?? stops[stops.length - 1];
 
 export function chapterMinutesCheck(ch) {
   const sum = ch.sections.reduce((a, s) => a + (Number(s.minutes) || 0), 0);

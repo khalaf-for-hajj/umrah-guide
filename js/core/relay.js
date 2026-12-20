@@ -61,7 +61,10 @@ export async function rpc(fn, args = {}, { timeout = 9000 } = {}) {
  */
 export function startPolling(code, { onState, onHealth, since = 0 } = {}) {
   const base = config.pollMs || 4000;
-  let seq = since, timer = null, stopped = false, fails = 0, inflight = false;
+  let seq = since, timer = null, stopped = false, fails = 0, inflight = false, n = 0;
+  // معرّف عشوائي لهذا الجوال (لعدّ الحاضرين فقط)، يُرسل مع الاستطلاع كل نحو 20 ثانية
+  let cid = '';
+  try { cid = localStorage.getItem('um.cid') || ''; if (!cid) { cid = 'c' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36); localStorage.setItem('um.cid', cid); } } catch { cid = 'c' + Math.random().toString(36).slice(2, 14); }
   const jitter = ms => ms + (Math.random() * 0.4 - 0.2) * ms;
   const next = () => {
     clearTimeout(timer);
@@ -73,7 +76,7 @@ export function startPolling(code, { onState, onHealth, since = 0 } = {}) {
     if (stopped || inflight) return;
     inflight = true;
     try {
-      const res = await rpc('um_poll', { p_code: code, p_since: seq });
+      const res = await rpc('um_poll', { p_code: code, p_since: seq, ...(n++ % 5 === 0 ? { p_client: cid } : {}) });
       fails = 0;
       onHealth?.(true);
       if (res?.gone) { onState?.(res); stopped = true; return; }

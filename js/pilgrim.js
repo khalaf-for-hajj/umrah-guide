@@ -2,7 +2,7 @@
 import './core/blocks-builtin.js';
 import { el, $, toast, fmtDate, paras } from './core/dom.js';
 import { store } from './core/store.js';
-import { loadPack, flatSlides, findChapter, publishedChapters, stepCount, AUDIENCE, explainFor, pilgrimMarja, askingMarja, stateHidden, stateLocked } from './core/pack.js';
+import { loadPack, flatSlides, findChapter, publishedChapters, stepCount, AUDIENCE, explainFor, pilgrimMarja, askingMarja, stateHidden, stateLocked, navStops, snapStep, fullReveal } from './core/pack.js';
 import { renderSlide, blockSearchText } from './core/render.js';
 import { drawStage, playerShell, fontsReady, onFontsChanged } from './core/stage.js';
 import { mountTrainer, hasAyahs } from './recite.js';
@@ -260,7 +260,12 @@ function drawSlide(animateFrom = null) {
   if (viewMode() === 'list') return drawList(ch, list, cur, animateFrom);
   openPlayer();
   playerBar(); // الأشرطة أولاً حتى تُقاس مساحة المنصة الصحيحة
-  const r = drawStage(ui.stage, cur.slide, ctx(), { step: S.pos.step, animateFrom, fallbackTitle: cur.section.title, onRelayout: () => drawSlide() });
+  const opt = () => ({ step: S.pos.step, animateFrom, fallbackTitle: cur.section.title, onRelayout: () => drawSlide() });
+  let r = drawStage(ui.stage, cur.slide, ctx(), opt());
+  // عرض الشريحة كاملة: الموضع نهاية الصفحة الحالية من تقسيم هذا الجوال
+  S.ranges = r?.ranges || null;
+  const snapped = snapStep(navStops(cur.slide, S.pack.settings, S.ranges), S.pos.step);
+  if (snapped !== S.pos.step) { S.pos.step = snapped; r = drawStage(ui.stage, cur.slide, ctx(), opt()); }
   S.page = r?.pages > 1 ? r : null;
   playerBar();
 }
@@ -269,6 +274,7 @@ function drawSlide(animateFrom = null) {
 function drawList(ch, list, cur, animateFrom) {
   closePlayer();
   const total = stepCount(cur.slide);
+  if (fullReveal(S.pack.settings, cur.slide)) S.pos.step = total;
   const slide = renderSlide(cur.slide, ctx(), { step: S.pos.step, animateFrom });
   if (!cur.slide.title) slide.querySelector('.slide-title').textContent = cur.section.title;
   ui.main.replaceChildren(slide);
@@ -281,7 +287,7 @@ function drawList(ch, list, cur, animateFrom) {
   next.disabled = S.pos.no === list.length && S.pos.step >= total;
   ui.nav.replaceChildren(el('nav.navbar', { 'aria-label': 'التنقل بين الشرائح' },
     followStrip(),
-    el('div.pos', { 'aria-live': 'polite' }, `شريحة ${S.pos.no} من ${list.length}` + (total ? ` · خطوة ${S.pos.step} من ${total}` : ''), el('span.sec', {}, `${ch.title} — ${cur.section.title}`)),
+    el('div.pos', { 'aria-live': 'polite' }, `شريحة ${S.pos.no} من ${list.length}` + (total && !fullReveal(S.pack.settings, cur.slide) ? ` · خطوة ${S.pos.step} من ${total}` : ''), el('span.sec', {}, `${ch.title} — ${cur.section.title}`)),
     el('div.nav-row', {}, prev, next)));
 }
 
@@ -310,8 +316,9 @@ function playerBar() {
   if (!ui.player) return;
   const { ch, list, cur } = current();
   if (!cur) return;
-  const total = stepCount(cur.slide);
-  const atStart = S.pos.no === 1 && S.pos.step === 0, atEnd = S.pos.no === list.length && S.pos.step >= total;
+  const total = stepCount(cur.slide), full = fullReveal(S.pack.settings, cur.slide);
+  const stops = navStops(cur.slide, S.pack.settings, S.ranges), si = stops.indexOf(S.pos.step);
+  const atStart = S.pos.no === 1 && si <= 0, atEnd = S.pos.no === list.length && si >= stops.length - 1;
   const back = inRoom() && S.live && !following() && S.roomState?.ch;
   // لا يُعاد بناء الأزرار إلا إذا تغيّر ما فيها: إعادة بنائها مع كل حركة للشيخ قد تُضيّع لمسة المعتمر على الزر
   const sig = JSON.stringify([ch.id, cur.slide.id, S.pos.no, S.pos.step, S.page?.page, S.page?.pages, Boolean(following()), Boolean(locked()), Boolean(back), canAsk(), explainOK(cur.slide), versionMismatch(), relayDown(), list.length]);
@@ -321,7 +328,7 @@ function playerBar() {
   ui.pbar.replaceChildren(
     locked() ? el('button.pl-x', { type: 'button', 'aria-label': 'مغادرة الغرفة', title: 'مغادرة الغرفة', onclick: async () => { if (await confirmBox('مغادرة غرفة الشيخ؟ ستتوقف متابعة الشرح على جوالك، ويمكنك الرجوع إليها برقم الغرفة.', 'نعم، غادر الغرفة', 'تراجع')) leaveRoom(); } }, '✕') : el('button.pl-x', { type: 'button', onclick: () => go(inRoom() ? '#/' : '#/ch/' + ch.id), 'aria-label': 'رجوع', title: 'رجوع' }, '✕'),
     el('div.ttl', { 'aria-live': 'polite' }, el('b', {}, cur.slide.title || cur.section.title),
-      el('span', {}, `شريحة ${S.pos.no} من ${list.length}` + (total ? ` · خطوة ${S.pos.step} من ${total}` : '') + (S.page ? ` · صفحة ${S.page.page}/${S.page.pages}` : ''))),
+      el('span', {}, `شريحة ${S.pos.no} من ${list.length}` + (total && !full ? ` · خطوة ${S.pos.step} من ${total}` : '') + (S.page ? ` · صفحة ${S.page.page}/${S.page.pages}` : ''))),
     following() ? el('div.follow-strip', { title: 'تتابع الشيخ' }, el('span.dot'), el('span', {}, 'مع الشيخ')) : null,
   );
   // الشريط السفلي: أزرار كبيرة في متناول الإبهام (الضغط عليها أثناء المتابعة = تصفح وحده)
@@ -352,15 +359,16 @@ function step(dir) {
   if (locked()) return lockedBounce();
   if (following()) S.detached = true;
   const { ch, list, cur } = current();
-  const total = stepCount(cur.slide);
+  const stops = viewMode() === 'list' ? (fullReveal(S.pack.settings, cur.slide) ? [stepCount(cur.slide)] : navStops(cur.slide, { revealMode: 'steps' })) : navStops(cur.slide, S.pack.settings, S.ranges);
+  const si = Math.max(0, stops.indexOf(snapStep(stops, S.pos.step)));
   if (dir > 0) {
-    if (S.pos.step < total) { S.pos.step++; return drawSlide(S.pos.step - 1); }
+    if (si < stops.length - 1) { const from = S.pos.step; S.pos.step = stops[si + 1]; return drawSlide(fullReveal(S.pack.settings, cur.slide) ? null : from); }
     let n = S.pos.no + 1;
     while (n <= list.length && !visibleFor(list[n - 1].slide)) n++;
     if (n > list.length) return;
     return openSlide(ch.id, n, 0);
   }
-  if (S.pos.step > 0) { S.pos.step--; return drawSlide(); }
+  if (si > 0) { S.pos.step = stops[si - 1]; return drawSlide(); }
   let n = S.pos.no - 1;
   while (n >= 1 && !visibleFor(list[n - 1].slide)) n--;
   if (n < 1) return;

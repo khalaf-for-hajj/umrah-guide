@@ -60,7 +60,7 @@ export function drawStage(host, slide, ctx, opt = {}) {
     };
     pending.forEach(img => { img.loading = 'eager'; img.addEventListener('load', done, { once: true }); img.addEventListener('error', done, { once: true }); });
   }
-  return { node, page: pi + 1, pages: pages.length };
+  return { node, page: pi + 1, pages: pages.length, ranges: pages };
 }
 
 function build(slide, ctx, o, W, H, fallbackTitle) {

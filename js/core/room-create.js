@@ -13,7 +13,7 @@ export async function selfCreateAllowed() {
 
 /** نافذة إنشاء الغرفة؛ تعيد { code, pin } بعد الإنشاء وحفظ بيانات الدخول على الجهاز، أو null عند الإلغاء */
 export async function createRoomDialog() {
-  const name = el('input', { type: 'text', maxlength: 80, placeholder: 'مثال: الشيخ حسن الهودار', 'aria-label': 'اسم الشيخ' });
+  const name = el('input', { type: 'text', maxlength: 80, placeholder: 'اكتب اسم الشيخ', 'aria-label': 'اسم الشيخ' });
   const bus = el('input', { type: 'text', maxlength: 60, placeholder: 'مثال: الباص 3 (اختياري)', 'aria-label': 'الباص' });
   const msg = el('p.pending');
   let made = null;

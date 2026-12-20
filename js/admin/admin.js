@@ -188,6 +188,7 @@ function publishTab(host) {
         el('button.btn.ghost', { type: 'button', onclick: () => exportZip(mode) }, 'تصدير حزمة النشر (ZIP)')),
       ghStatusLine(() => publishTab(host))),
     explainCard(host),
+    revealCard(host),
     lockCard(host),
     askCard(host),
     el('section.card', {}, el('h3', {}, 'نصوص التطبيق'),
@@ -217,6 +218,16 @@ function askCard(host) {
     el('div.seg', {},
       el('button', { type: 'button', 'aria-pressed': String(on), onclick: () => set(true) }, 'مفعّلة'),
       el('button', { type: 'button', 'aria-pressed': String(!on), onclick: () => set(false) }, 'متوقفة')));
+}
+
+function revealCard(host) {
+  const s = A.pack.settings, v = s.revealMode || 'full';
+  const set = nv => { if (nv === v) return; logChange({ where: 'الإعدادات', field: 'طريقة عرض الشريحة', before: v, after: nv }); s.revealMode = nv; changed(); publishTab(host); syncLive(); };
+  return el('section.card', {}, el('h3', {}, 'طريقة عرض الشريحة'),
+    el('p.small', {}, '«كاملة»: تظهر الشريحة كلها مرة واحدة، و«التالي» ينقل إلى الشريحة التالية (أو صفحتها التالية إن قُسّمت على جوال صغير). الرسوم المتحركة (الطواف والسعي والوضوء والغسل) تبقى مرحلةً مرحلة مع «التالي». «سطراً سطراً»: تُكشف عناصر الشريحة واحداً بعد الآخر. يصل اختيارك فوراً.'),
+    el('div.seg', {},
+      el('button', { type: 'button', 'aria-pressed': String(v === 'full'), onclick: () => set('full') }, 'كاملة'),
+      el('button', { type: 'button', 'aria-pressed': String(v === 'steps'), onclick: () => set('steps') }, 'سطراً سطراً')));
 }
 
 function lockCard(host) {

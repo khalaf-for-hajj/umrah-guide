@@ -3,7 +3,7 @@
 import './core/blocks-builtin.js';
 import { el, $, toast, paras } from './core/dom.js';
 import { store } from './core/store.js';
-import { loadPack, flatSlides, findChapter, stepCount, explainFor, bookTitle } from './core/pack.js';
+import { loadPack, flatSlides, findChapter, stepCount, explainFor, bookTitle, navStops, snapStep, fullReveal } from './core/pack.js';
 import { drawStage, fontsReady, onFontsChanged } from './core/stage.js';
 import { rpc, relayConfigured, relayHeaders } from './core/relay.js';
 import { registerSW } from './core/offline.js';
@@ -13,6 +13,7 @@ import config from '../config.js';
 import { selfCreateAllowed, createRoomDialog } from './core/room-create.js';
 import { applyCachedLive, refreshLive } from './core/live-settings.js';
 import { createQuestions } from './sheikh-questions.js';
+import { openPicker, openSearch } from './sheikh-nav.js';
 
 const S = {
   pack: null,
@@ -96,7 +97,10 @@ function viewLogin(msg) {
       S.room = r; store.set('sh.room', r); viewHome();
     } catch (e) { viewLogin(e.message); }
   };
-  pin.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  pin.addEventListener('keydown', e => {
+  if (e.key === '/' && ui.stage?.isConnected && !e.target.closest('input, textarea') && !document.querySelector('dialog[open]')) { e.preventDefault(); doSearch(); }
+});
+addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   // «إنشاء غرفة» يظهر فقط إذا سمح به المشرف
   const createSlot = el('div');
   selfCreateAllowed().then(ok => {
@@ -184,12 +188,29 @@ function chooseChapter() {
       el('span', {}, c.title, el('span.n', {}, `${flatSlides(c).length} شريحة · ${c.minutes || '—'} دقيقة${c.status === 'hidden' ? ' · غير منشور للمعتمرين' : ''}`)), el('span.arrow', {}, '‹')))), []);
 }
 
-function openChapter(chId) {
-  const resume = S.pos?.ch === chId ? S.pos : null;
-  S.pos = resume || { ch: chId, no: 1, step: 0 };
+// الافتراضي البدء من أول الباب؛ وإذا كان للشيخ موضع سابق في الباب نفسه يُخيَّر
+async function openChapter(chId) {
+  const prev = S.pos?.ch === chId && (S.pos.no > 1 || S.pos.step > 0) ? S.pos : null;
+  let from = 0;
+  if (prev) from = await modal('من أين تبدأ؟', el('p', {}, `توقفت في هذا الباب سابقاً عند الشريحة ${prev.no}.`), [
+    { label: 'من بداية الباب', value: 0 },
+    { label: `من حيث توقفت (شريحة ${prev.no})`, value: 1, cls: 'ghost' },
+  ]);
+  S.pos = from === 1 ? prev : { ch: chId, no: 1, step: 0 };
+  S.ranges = null;
   presenter();
   publishSoon(true);
 }
+
+// القفز إلى شريحة (من البحث أو قائمة الشرائح)
+function goTo(chId, no) {
+  if (chId !== S.pos.ch) { S.pos = { ch: chId, no, step: 0 }; S.ranges = null; presenter(); }
+  else { S.pos.no = no; S.pos.step = 0; S.ranges = null; draw(); }
+  publishSoon(true);
+}
+const sheikhChapters = () => S.pack.chapters.filter(c => c.status !== 'soon' && flatSlides(c).length);
+const doSearch = () => openSearch(sheikhChapters(), goTo);
+const doPicker = () => openPicker(findChapter(S.pack, S.pos.ch), S.pos.no, goTo);
 
 // ---------- شاشة العرض ----------
 const ui = {};
@@ -209,6 +230,8 @@ function presenter() {
   ui.stage = el('div.sh-stage');
   ui.prev = el('button.btn.ghost', { type: 'button', onclick: () => move(-1) }, '▶ السابق');
   ui.next = el('button.btn', { type: 'button', onclick: () => move(1) }, 'التالي ◀');
+  ui.pick = el('button.btn.ghost.sh-pick', { type: 'button', onclick: doPicker, title: 'قائمة الشرائح', 'aria-label': 'قائمة الشرائح' }, '📑');
+  ui.viewers = el('span.stat.viewers', { title: 'عدد الجوالات المتابعة الآن' });
   ui.jump = el('select', { 'aria-label': 'القفز إلى قسم', onchange: e => { const n = Number(e.target.value); if (n) { S.pos.no = n; S.pos.step = 0; draw(); publishSoon(); } } });
   ui.go = el('input', { type: 'text', inputmode: 'numeric', placeholder: 'رقم', style: { width: '90px', minHeight: '48px', textAlign: 'center', border: '2px solid var(--gold)', borderRadius: '12px', fontSize: '1.1em' } });
   ui.notes = el('div.notes');
@@ -220,7 +243,8 @@ function presenter() {
   app.replaceChildren(
     el('div.sh-top', {},
       el('img.mark', { src: 'assets/img/logo-mark.jpg', alt: '', style: { width: '40px', height: '40px', borderRadius: '8px', background: '#fff' } }),
-      ui.code, ui.stat, el('span.grow'),
+      ui.code, live ? ui.viewers : null, ui.stat, el('span.grow'),
+      el('button.btn.ghost.wide-only', { type: 'button', onclick: doSearch, title: 'بحث في الشرائح (/)', 'aria-label': 'بحث' }, '🔍 بحث'),
       live ? ui.bcast : null, live ? el('span.wide-only', {}, ui.hide) : null, live ? el('span.wide-only', {}, ui.lock) : null,
       el('button.btn.ghost.wide-only', { type: 'button', onclick: chooseChapter }, 'الأبواب'),
       live ? el('button.btn.danger.wide-only', { type: 'button', onclick: endSession }, 'إنهاء العرض')
@@ -230,7 +254,7 @@ function presenter() {
       el('button.btn.ghost.phone-only', { type: 'button', 'aria-label': 'القائمة', onclick: () => phoneMenu(live, exit) }, '☰')),
     ui.banner,
     el('div.sh-wrap', {},
-      el('div', {}, ui.pos, el('div', { style: { height: '6px' } }), ui.stage, el('div.sh-controls', {}, ui.prev, ui.next)),
+      el('div', {}, ui.pos, el('div', { style: { height: '6px' } }), ui.stage, el('div.sh-controls', {}, ui.prev, ui.pick, ui.next)),
       ui.side = el('aside.sh-side', {},
         el('section.card', {}, el('h3', {}, 'الوقت'), ui.timer),
         el('section.card.jump', {}, el('h3', {}, ch.title), ui.jump,
@@ -241,12 +265,25 @@ function presenter() {
   scrollTo(0, 0);
   fillJump();
   draw();
+  if (live) viewersStart(); else viewersStop();
 }
+
+// عدد الحاضرين في الغرفة (الجوالات التي تابعت خلال آخر دقيقة)
+let vTimer = null;
+async function viewersLoad() {
+  if (!ui.viewers?.isConnected || !S.room?.live || S.manual) return;
+  try { const r = await rpc('um_viewers', auth(), { timeout: 8000 }); ui.viewers.textContent = `👥 ${r.count}`; ui.viewers.setAttribute('aria-label', `${r.count} متابع الآن`); }
+  catch { /* تجاهل */ }
+}
+function viewersStart() { viewersStop(); viewersLoad(); vTimer = setInterval(() => { if (!document.hidden) viewersLoad(); }, 20000); }
+function viewersStop() { clearInterval(vTimer); vTimer = null; }
 
 function phoneMenu(live, exit) {
   const item = (label, fn, cls = 'ghost') => el('button.btn.block.' + cls, { type: 'button', onclick: e => { const d = e.target.closest('dialog'); d.close(); d.remove(); fn(); } }, label);
   modal('القائمة', el('div', { style: { display: 'grid', gap: '10px' } },
     item('📝 شرح الشيخ والملاحظات', showNotes, 'teal'),
+    item('🔍 بحث في الشرائح', doSearch),
+    item('📑 قائمة الشرائح', doPicker),
     item('الأبواب', chooseChapter),
     live ? item(S.hidden ? 'إظهار الشاشة للمعتمرين' : 'إخفاء الشاشة مؤقتاً', toggleHidden) : null,
     live ? item(S.lock ? '🔓 اسمح للمعتمرين بالتصفح' : '⛔ امنع المعتمرين من التصفح', toggleLock) : null,
@@ -292,12 +329,18 @@ function draw(animateFrom = null) {
   store.set('sh.pos', S.pos);
   if (S.room?.live && !S.manual) store.set('sh.presenting', { at: Date.now(), code: S.room.code });
   sizeStage();
-  drawStage(ui.stage, cur.slide, ctx(), { step: S.pos.step, animateFrom, fallbackTitle: cur.section.title, onRelayout: () => draw() });
+  const opt = () => ({ step: S.pos.step, animateFrom, fallbackTitle: cur.section.title, onRelayout: () => draw() });
+  let r = drawStage(ui.stage, cur.slide, ctx(), opt());
+  S.ranges = r?.ranges || null;
+  // عرض الشريحة كاملة: الموضع يكون نهاية صفحة (أول صفحة عند الدخول للشريحة)
+  const stops = navStops(cur.slide, S.pack.settings, S.ranges), snapped = snapStep(stops, S.pos.step);
+  if (snapped !== S.pos.step) { S.pos.step = snapped; store.set('sh.pos', S.pos); r = drawStage(ui.stage, cur.slide, ctx(), opt()); }
   if (S.hidden) ui.stage.prepend(el('div.slide-hidden-note', {}, 'الشاشة مخفية عند المعتمرين'));
   posLine();
-  ui.prev.disabled = S.pos.no === 1 && S.pos.step === 0;
-  ui.next.disabled = S.pos.no === list.length && S.pos.step >= total;
-  ui.next.textContent = S.pos.step < total ? 'التالي: اكشف ◀' : 'الشريحة التالية ◀';
+  const si = stops.indexOf(S.pos.step), more = si < stops.length - 1;
+  ui.prev.disabled = S.pos.no === 1 && si <= 0;
+  ui.next.disabled = S.pos.no === list.length && !more;
+  ui.next.textContent = more ? (fullReveal(S.pack.settings, cur.slide) ? 'الصفحة التالية ◀' : 'التالي: اكشف ◀') : 'الشريحة التالية ◀';
   const exAll = explainFor(S.pack, cur.slide) === 'all';
   const notes = [cur.slide.explain?.trim() ? el('div', {}, el('b', {}, exAll ? 'شرح الشيخ (يراه المعتمر أيضاً بزر «شرح الشيخ»):' : 'شرح الشيخ (لك فقط — لا يراه المعتمر):'), paras(cur.slide.explain)) : null,
     cur.slide.notes?.trim() ? el('div', { style: { marginTop: '8px' } }, el('b', {}, 'ملاحظات:'), paras(cur.slide.notes)) : null].filter(Boolean);
@@ -323,21 +366,26 @@ function posLine() {
   const total = stepCount(cur.slide);
   const manual = S.manual || !S.room?.live || S.pubState === 'fail';
   ui.pos.className = 'sh-pos' + (manual ? ' huge' : '');
-  ui.pos.replaceChildren(`شريحة ${S.pos.no} من ${list.length}`, manual ? el('br') : ' · ', total ? `خطوة ${S.pos.step} من ${total}` : 'بلا خطوات',
+  const full = fullReveal(S.pack.settings, cur.slide), pages = S.ranges?.length || 1;
+  const sub = full ? (pages > 1 ? `صفحة ${S.ranges.findIndex(x => S.pos.step >= x[0] && S.pos.step <= x[1]) + 1} من ${pages}` : 'الشريحة كاملة')
+    : (total ? `خطوة ${S.pos.step} من ${total}` : 'بلا خطوات');
+  ui.pos.replaceChildren(`شريحة ${S.pos.no} من ${list.length}`, manual ? el('br') : ' · ', sub,
     manual ? el('div', { style: { fontSize: '.4em' } }, 'أعلن هذا الرقم للمعتمرين') : el('span.small', {}, ' — ' + (cur.slide.title || cur.section.title)));
 }
 
 function move(dir) {
   const list = flatSlides(findChapter(S.pack, S.pos.ch));
-  const total = stepCount(list[S.pos.no - 1].slide);
+  const slide = list[S.pos.no - 1].slide;
+  const stops = navStops(slide, S.pack.settings, S.ranges);
+  const si = Math.max(0, stops.indexOf(snapStep(stops, S.pos.step)));
   let anim = null;
   if (dir > 0) {
-    if (S.pos.step < total) { anim = S.pos.step; S.pos.step++; }
-    else if (S.pos.no < list.length) { S.pos.no++; S.pos.step = 0; }
+    if (si < stops.length - 1) { anim = fullReveal(S.pack.settings, slide) ? null : S.pos.step; S.pos.step = stops[si + 1]; }
+    else if (S.pos.no < list.length) { S.pos.no++; S.pos.step = 0; S.ranges = null; }
     else return;
   } else {
-    if (S.pos.step > 0) S.pos.step--;
-    else if (S.pos.no > 1) { S.pos.no--; S.pos.step = stepCount(list[S.pos.no - 1].slide); }
+    if (si > 0) S.pos.step = stops[si - 1];
+    else if (S.pos.no > 1) { S.pos.no--; S.pos.step = stepCount(list[S.pos.no - 1].slide); S.ranges = null; }
     else return;
   }
   draw(anim);
